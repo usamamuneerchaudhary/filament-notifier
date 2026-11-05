@@ -6,6 +6,7 @@
 [![Build Status](https://scrutinizer-ci.com/g/usamamuneerchaudhary/filament-notifier/badges/build.png?b=main)](https://scrutinizer-ci.com/g/usamamuneerchaudhary/filament-notifier/build-status/main)
 [![Code Intelligence Status](https://scrutinizer-ci.com/g/usamamuneerchaudhary/filament-notifier/badges/code-intelligence.svg?b=main)](https://scrutinizer-ci.com/code-intelligence)
 [![Total Downloads](https://img.shields.io/packagist/dt/usamamuneerchaudhary/filament-notifier?style=flat-square)](https://packagist.org/packages/usamamuneerchaudhary/filament-notifier)
+[![Daily Downloads](https://img.shields.io/packagist/dd/usamamuneerchaudhary/filament-notifier?style=flat-square)](https://packagist.org/packages/usamamuneerchaudhary/filament-notifier)
 [![Licence](https://img.shields.io/packagist/l/usamamuneerchaudhary/filament-notifier?style=flat-square)](https://github.com/usamamuneerchaudhary/filament-notifier/blob/HEAD/LICENSE.md)
 
 A powerful notification system for FilamentPHP that handles multi-channel notifications with template management, scheduling, and real-time delivery. Built for developers who need enterprise-grade notifications without the complexity.
