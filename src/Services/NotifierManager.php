@@ -163,6 +163,29 @@ class NotifierManager
     }
 
     /**
+     * Cancel the user's scheduled notifications that have not gone out yet, optionally for one event.
+     *
+     * @return int The number of notifications cancelled
+     */
+    public function cancelScheduled($user, ?string $eventKey = null): int
+    {
+        $userId = is_object($user) ? ($user->id ?? null) : $user;
+
+        if ($userId === null) {
+            return 0;
+        }
+
+        return Notification::query()
+            ->where('user_id', $userId)
+            ->where('status', NotificationStatus::Pending->value)
+            ->whereNotNull('scheduled_at')
+            ->when($eventKey !== null, fn ($query) => $query->where('event_key', $eventKey))
+            ->get()
+            ->filter(fn (Notification $notification): bool => $notification->cancel('Cancelled before it was sent.'))
+            ->count();
+    }
+
+    /**
      * Queue a failed notification again.
      */
     public function retryNotification(Notification $notification): void

@@ -17,6 +17,7 @@ use Usamamuneerchaudhary\Notifier\Testing\NotifierFake;
  * @method static void registerEvent(string $key, array $config)
  * @method static array getRegisteredChannels()
  * @method static array getRegisteredEvents()
+ * @method static int cancelScheduled($user, ?string $eventKey = null)
  * @method static void retryNotification(\Usamamuneerchaudhary\Notifier\Models\Notification $notification)
  * @method static \Usamamuneerchaudhary\Notifier\Models\Notification|null dispatchFallback(\Usamamuneerchaudhary\Notifier\Models\Notification $failed)
  *
