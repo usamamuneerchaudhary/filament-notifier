@@ -12,9 +12,12 @@ use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
 use Usamamuneerchaudhary\Notifier\Events\NotificationStatusUpdated;
 use Usamamuneerchaudhary\Notifier\Exceptions\DeliveryFailedException;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
+use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
+use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDriverFactory;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ProvidesDeliveryReference;
 use Usamamuneerchaudhary\Notifier\Services\NotifierManager;
+use Usamamuneerchaudhary\Notifier\Services\PreferenceService;
 use Usamamuneerchaudhary\Notifier\Services\RateLimitingService;
 
 class SendNotificationJob implements ShouldQueue
@@ -66,7 +69,15 @@ class SendNotificationJob implements ShouldQueue
             return;
         }
 
-        if (in_array($notification->status, NotificationStatus::dispatchedValues(), true)) {
+        if (in_array($notification->status, NotificationStatus::dispatchedValues(), true) || $notification->isCancelled()) {
+            return;
+        }
+
+        $reason = $this->cancellationReason($notification);
+
+        if ($reason !== null) {
+            $notification->cancel($reason);
+
             return;
         }
 
@@ -117,6 +128,40 @@ class SendNotificationJob implements ShouldQueue
         if ($notification) {
             $this->markAsFailed($notification, $exception->getMessage());
         }
+    }
+
+    /**
+     * Why this notification should no longer go out, checked when it is delivered rather than
+     * when it was queued. Scheduled, deferred and retried notifications can wait a long time,
+     * and an unsubscribe or an admin switching something off in between must still win.
+     */
+    protected function cancellationReason(Notification $notification): ?string
+    {
+        if ($notification->event_key !== null) {
+            $event = NotificationEvent::where('key', $notification->event_key)->first();
+
+            if ($event && ! $event->is_active) {
+                return 'The event was switched off before delivery.';
+            }
+        }
+
+        $channel = NotificationChannel::where('type', $notification->channel)->first();
+
+        if ($channel && ! $channel->is_active) {
+            return 'The channel was switched off before delivery.';
+        }
+
+        $user = $notification->event_key !== null && $notification->user_id !== null ? $notification->user : null;
+
+        if ($user) {
+            $preferences = app(PreferenceService::class)->getUserPreferences($user, $notification->event_key);
+
+            if (array_key_exists($notification->channel, $preferences) && ! $preferences[$notification->channel]) {
+                return 'The recipient turned this channel off before delivery.';
+            }
+        }
+
+        return null;
     }
 
     /**

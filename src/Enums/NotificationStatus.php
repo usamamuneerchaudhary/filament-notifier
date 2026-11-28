@@ -11,6 +11,7 @@ enum NotificationStatus: string
     case Bounced = 'bounced';
     case Complained = 'complained';
     case Failed = 'failed';
+    case Cancelled = 'cancelled';
 
     public function label(): string
     {
@@ -22,6 +23,7 @@ enum NotificationStatus: string
             self::Bounced => 'Bounced',
             self::Complained => 'Complained',
             self::Failed => 'Failed',
+            self::Cancelled => 'Cancelled',
         };
     }
 
@@ -33,7 +35,7 @@ enum NotificationStatus: string
             self::Sent => 'primary',
             self::Delivered => 'success',
             self::Bounced, self::Failed => 'danger',
-            self::Complained => 'gray',
+            self::Complained, self::Cancelled => 'gray',
         };
     }
 
@@ -66,6 +68,7 @@ enum NotificationStatus: string
             self::Pending => 0,
             self::Sending => 1,
             self::Failed => 1,
+            self::Cancelled => 1,
             self::Sent => 2,
             self::Delivered => 3,
             self::Bounced => 4,
