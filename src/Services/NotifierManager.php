@@ -251,15 +251,25 @@ class NotifierManager
         }
     }
 
+    /**
+     * Events switched off in the admin never send, including events registered in code.
+     */
     protected function getEventConfig(string $eventKey): ?array
     {
+        $event = NotificationEvent::where('key', $eventKey)->first();
+
+        if ($event && ! $event->is_active) {
+            Log::info("Notification event {$eventKey} is inactive; nothing was sent.");
+
+            return null;
+        }
+
         if (isset($this->events[$eventKey])) {
             return $this->events[$eventKey];
         }
 
-        $event = NotificationEvent::where('key', $eventKey)->first();
         if ($event) {
-            $template = $event->templates()->first();
+            $template = $event->templates()->where('is_active', true)->first();
             if ($template) {
                 return [
                     'channels' => $event->channelList() ?: ['email'],
@@ -288,10 +298,10 @@ class NotifierManager
         }
 
         if ($template instanceof NotificationTemplate) {
-            return $template;
+            return $template->is_active === false ? null : $template;
         }
 
-        return NotificationTemplate::where('name', $template)->first();
+        return NotificationTemplate::where('name', $template)->where('is_active', true)->first();
     }
 
     protected function createNotification(
