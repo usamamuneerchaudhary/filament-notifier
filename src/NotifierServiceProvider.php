@@ -10,6 +10,7 @@ use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Usamamuneerchaudhary\Notifier\Commands\CleanupAnalyticsCommand;
 use Usamamuneerchaudhary\Notifier\Commands\NotifierInstallCommand;
+use Usamamuneerchaudhary\Notifier\Commands\PruneNotificationsCommand;
 use Usamamuneerchaudhary\Notifier\Commands\SendTestNotificationCommand;
 use Usamamuneerchaudhary\Notifier\Http\Controllers\NotificationPreferenceController;
 use Usamamuneerchaudhary\Notifier\Http\Controllers\NotificationTrackingController;
@@ -56,6 +57,7 @@ class NotifierServiceProvider extends PackageServiceProvider
                 NotifierInstallCommand::class,
                 SendTestNotificationCommand::class,
                 CleanupAnalyticsCommand::class,
+                PruneNotificationsCommand::class,
             ]);
     }
 

@@ -47,6 +47,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Pruning
+    |--------------------------------------------------------------------------
+    |
+    | `php artisan notifier:prune` deletes notification records older than this
+    | many days. Pending and sending notifications are always kept. Null keeps
+    | everything unless you pass --days. Schedule it daily to keep the table small.
+    |
+    */
+    'prune' => [
+        'after_days' => env('NOTIFIER_PRUNE_AFTER_DAYS'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Click Tracking Redirects
     |--------------------------------------------------------------------------
     |
