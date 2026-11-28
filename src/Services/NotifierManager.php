@@ -3,6 +3,7 @@
 namespace Usamamuneerchaudhary\Notifier\Services;
 
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -11,6 +12,7 @@ use Usamamuneerchaudhary\Notifier\Jobs\SendNotificationJob;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Models\NotificationTemplate;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ChannelDriverInterface;
 
 class NotifierManager
 {
@@ -18,9 +20,83 @@ class NotifierManager
 
     protected array $events = [];
 
-    public function registerChannel(string $type, $handler): void
+    /** @var array<string, string> */
+    protected array $channelLabels = [];
+
+    /**
+     * Register a channel driver: an instance, a class name, or a closure that returns one.
+     * Registering a built-in type (email, sms, ...) replaces the package driver.
+     */
+    public function registerChannel(string $type, $handler, ?string $label = null): void
     {
         $this->channels[$type] = $handler;
+
+        if ($label !== null && $label !== '') {
+            $this->channelLabels[$type] = $label;
+        }
+    }
+
+    /**
+     * Fluent alias of registerChannel(), for service providers.
+     *
+     *     Notifier::extend('telegram', TelegramDriver::class, 'Telegram');
+     *
+     * @param  ChannelDriverInterface|Closure(): ChannelDriverInterface|class-string<ChannelDriverInterface>  $driver
+     */
+    public function extend(string $type, ChannelDriverInterface|Closure|string $driver, ?string $label = null): static
+    {
+        $this->registerChannel($type, $driver, $label);
+
+        return $this;
+    }
+
+    /**
+     * The registered driver for a channel type, or null when none was registered (or it is not a driver).
+     * Class names and closures are resolved on every call, so each send gets a fresh driver.
+     */
+    public function resolveDriver(string $type): ?ChannelDriverInterface
+    {
+        $handler = $this->channels[$type] ?? null;
+
+        if ($handler instanceof Closure) {
+            $handler = $handler(app());
+        } elseif (is_string($handler) && class_exists($handler)) {
+            $handler = app($handler);
+        }
+
+        return $handler instanceof ChannelDriverInterface ? $handler : null;
+    }
+
+    /**
+     * Labels for registered channel types that the package does not ship, keyed by type.
+     *
+     * @return array<string, string>
+     */
+    public function customChannelTypes(): array
+    {
+        $types = [];
+
+        foreach (array_keys($this->channels) as $type) {
+            if (isset(ChannelDriverFactory::TYPES[$type]) || ! $this->resolvesToDriver($type)) {
+                continue;
+            }
+
+            $types[$type] = $this->channelLabels[$type] ?? Str::headline($type);
+        }
+
+        return $types;
+    }
+
+    protected function resolvesToDriver(string $type): bool
+    {
+        $handler = $this->channels[$type] ?? null;
+
+        if ($handler instanceof ChannelDriverInterface) {
+            return true;
+        }
+
+        return $handler instanceof Closure
+            || (is_string($handler) && is_subclass_of($handler, ChannelDriverInterface::class));
     }
 
     public function registerEvent(string $key, array $config): void

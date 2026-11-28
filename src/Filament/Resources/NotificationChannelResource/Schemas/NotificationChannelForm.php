@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Usamamuneerchaudhary\Notifier\Services\NotifierManager;
 
 class NotificationChannelForm
 {
@@ -37,6 +38,7 @@ class NotificationChannelForm
                                 'discord' => 'Discord - Send notifications to Discord server via webhook',
                                 'sms' => 'SMS - Send text message notifications',
                                 'push' => 'Push - Send push notifications (Firebase FCM HTTP v1)',
+                                ...app(NotifierManager::class)->customChannelTypes(),
                             ])
                             ->required()
                             ->unique(ignoreRecord: true)

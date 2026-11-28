@@ -33,7 +33,7 @@ class NotificationTable
                     ->sortable(),
                 TextColumn::make('channel')
                     ->badge()
-                    ->formatStateUsing(fn (?string $state): ?string => ChannelDriverFactory::TYPES[$state] ?? $state)
+                    ->formatStateUsing(fn (?string $state): ?string => ChannelDriverFactory::labels()[$state] ?? $state)
                     ->color(fn (?string $state): string => match ($state) {
                         'email' => 'primary',
                         'sms' => 'success',
@@ -66,7 +66,7 @@ class NotificationTable
             ])
             ->filters([
                 SelectFilter::make('channel')
-                    ->options(ChannelDriverFactory::TYPES),
+                    ->options(fn (): array => ChannelDriverFactory::labels()),
                 SelectFilter::make('status')
                     ->multiple()
                     ->options(NotificationStatus::options()),

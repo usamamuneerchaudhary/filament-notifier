@@ -27,10 +27,20 @@ class ChannelDriverFactory
     ];
 
     /**
-     * Create a driver instance for the given channel type
+     * Create a driver for the channel type. A driver registered with Notifier::extend() wins over the built-in one.
      */
     public function create(string $channelType): ?ChannelDriverInterface
     {
+        $notifier = app()->bound('notifier') ? app('notifier') : null;
+
+        if ($notifier instanceof NotifierManager) {
+            $registered = $notifier->resolveDriver($channelType);
+
+            if ($registered !== null) {
+                return $registered;
+            }
+        }
+
         return match ($channelType) {
             'email' => new EmailDriver,
             'in_app' => new InAppDriver,
@@ -43,12 +53,26 @@ class ChannelDriverFactory
     }
 
     /**
-     * Get all supported channel types
+     * Get all supported channel types, including custom drivers.
      *
      * @return array<int, string>
      */
     public function getSupportedTypes(): array
     {
-        return array_keys(self::TYPES);
+        return array_keys(self::labels());
+    }
+
+    /**
+     * Built-in and custom channel types with their labels.
+     *
+     * @return array<string, string>
+     */
+    public static function labels(): array
+    {
+        $notifier = app()->bound('notifier') ? app('notifier') : null;
+
+        $custom = $notifier instanceof NotifierManager ? $notifier->customChannelTypes() : [];
+
+        return array_merge(self::TYPES, $custom);
     }
 }
