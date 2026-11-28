@@ -16,6 +16,7 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDriverFactory;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ProvidesDeliveryReference;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ReportsFailureReason;
 use Usamamuneerchaudhary\Notifier\Services\NotifierManager;
 use Usamamuneerchaudhary\Notifier\Services\PreferenceService;
 use Usamamuneerchaudhary\Notifier\Services\RateLimitingService;
@@ -111,7 +112,9 @@ class SendNotificationJob implements ShouldQueue
 
         try {
             if (! $driver->send($notification)) {
-                throw new DeliveryFailedException('Driver failed to send notification');
+                $reason = $driver instanceof ReportsFailureReason ? $driver->failureReason() : null;
+
+                throw new DeliveryFailedException(filled($reason) ? $reason : 'Driver failed to send notification');
             }
 
             $this->updateStatus($notification, NotificationStatus::Sent, [

@@ -6,15 +6,17 @@ use Illuminate\Support\Facades\Http;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 
-class DiscordDriver implements ChannelDriverInterface
+class DiscordDriver implements ChannelDriverInterface, ReportsFailureReason
 {
+    use RecordsFailureReason;
+
     public function send(Notification $notification): bool
     {
         try {
             $channel = NotificationChannel::where('type', 'discord')->first();
 
             if (! $channel || ! isset($channel->settings['webhook_url'])) {
-                return false;
+                return $this->failWith('The Discord channel has no webhook_url.');
             }
 
             $settings = $channel->settings;
@@ -43,11 +45,11 @@ class DiscordDriver implements ChannelDriverInterface
 
             $response = Http::connectTimeout(3)->timeout(10)->post($webhookUrl, $payload);
 
-            return $response->successful();
+            return $response->successful() ?: $this->failWithResponse('Discord', $response);
         } catch (\Exception $e) {
             \Log::error('Discord notification failed: '.$e->getMessage());
 
-            return false;
+            return $this->failWith('Discord request failed: '.$e->getMessage());
         }
     }
 

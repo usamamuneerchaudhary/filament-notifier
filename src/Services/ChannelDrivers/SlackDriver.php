@@ -6,15 +6,17 @@ use Illuminate\Support\Facades\Http;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 
-class SlackDriver implements ChannelDriverInterface
+class SlackDriver implements ChannelDriverInterface, ReportsFailureReason
 {
+    use RecordsFailureReason;
+
     public function send(Notification $notification): bool
     {
         try {
             $channel = NotificationChannel::where('type', 'slack')->first();
 
             if (! $channel || ! isset($channel->settings['webhook_url'])) {
-                return false;
+                return $this->failWith('The Slack channel has no webhook_url.');
             }
 
             $response = Http::connectTimeout(3)->timeout(10)->post($channel->settings['webhook_url'], [
@@ -30,11 +32,11 @@ class SlackDriver implements ChannelDriverInterface
                 ],
             ]);
 
-            return $response->successful();
+            return $response->successful() ?: $this->failWithResponse('Slack', $response);
         } catch (\Exception $e) {
             \Log::error('Slack notification failed: '.$e->getMessage());
 
-            return false;
+            return $this->failWith('Slack request failed: '.$e->getMessage());
         }
     }
 
