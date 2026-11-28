@@ -29,7 +29,8 @@ See [UPGRADE.md](UPGRADE.md) when moving from 1.x, and [CHANGELOG.md](CHANGELOG.
 
 - **Multi-channel**: Email, in-app (Filament bell), SMS (Twilio), Slack, Discord, and Push (FCM HTTP v1)
 - **Template management**: `{{variable}}` substitution (HTML-escaped in emails; `{{{variable}}}` for trusted HTML)
-- **Scheduled notifications**: Queue a send for a specific time (dispatched once)
+- **Scheduled notifications**: Queue a send for a specific time (dispatched once), and cancel it before it goes out
+- **Custom channels**: Register your own drivers with `Notifier::extend()`, or replace a built-in one
 - **Event-driven**: Trigger notifications from application events stored in the admin panel
 - **User preferences**: Filament page, `<livewire:notifier-preferences />`, and an authenticated REST API
 - **Unsubscribe**: Signed one-click links and `List-Unsubscribe` headers
@@ -216,7 +217,14 @@ use Carbon\Carbon;
 $notifier->schedule($user, 'reminder.email', Carbon::now()->addDays(7), [
     'task_name' => 'Complete project review',
 ]);
+
+// Changed your mind? Cancel what has not gone out yet (optionally for one event)
+$notifier->cancelScheduled($user, 'reminder.email');
 ```
+
+Preferences, unsubscribes and the event, channel and template switches are checked again when a notification is delivered. If the recipient unsubscribed, or an admin switched the event or channel off in the meantime, the notification is marked **Cancelled** instead of sent. Pending notifications can also be cancelled from the Notifications table or a notification's page in Filament.
+
+Scheduled notifications take their rate-limit slot when they are sent, not when they are scheduled. If a limit is full at send time, they wait for a free slot instead of being dropped.
 
 ### Event-Based Notifications
 
@@ -230,7 +238,7 @@ app('notifier')->registerEvent('user.registered', [
 ]);
 ```
 
-`send()`, `sendToChannel()` and `schedule()` all honour the recipient's preferences.
+`send()`, `sendToChannel()` and `schedule()` all honour the recipient's preferences. Events and templates switched off in the admin do not send, including events registered in code.
 
 ### Testing with `Notifier::fake()`
 
@@ -292,27 +300,57 @@ NotificationTemplate::create([
 
 ### Custom Channel Drivers
 
-Create custom channel drivers by implementing the `ChannelDriverInterface`:
+Create a driver by implementing `ChannelDriverInterface`. Implement `ReportsFailureReason` (the `RecordsFailureReason` trait does the work) so a failed send records why on the notification:
 
 ```php
-use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ChannelDriverInterface;
+use Illuminate\Support\Facades\Http;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
+use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ChannelDriverInterface;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\RecordsFailureReason;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ReportsFailureReason;
 
-class CustomChannelDriver implements ChannelDriverInterface
+class TelegramDriver implements ChannelDriverInterface, ReportsFailureReason
 {
+    use RecordsFailureReason;
+
     public function send(Notification $notification): bool
     {
-        // Your custom sending logic here
-        return true;
+        $token = NotificationChannel::where('type', 'telegram')->first()?->settings['bot_token'] ?? null;
+        $chatId = $notification->user?->telegram_chat_id;
+
+        if (! $token) {
+            return $this->failWith('The Telegram channel has no bot_token.');
+        }
+
+        if (! $chatId) {
+            return $this->failWith('The recipient has no Telegram chat id.');
+        }
+
+        $response = Http::post("https://api.telegram.org/bot{$token}/sendMessage", [
+            'chat_id' => $chatId,
+            'text' => $notification->content,
+        ]);
+
+        return $response->successful() ?: $this->failWithResponse('Telegram', $response);
     }
 
     public function validateSettings(array $settings): bool
     {
-        // Validate your channel settings
-        return !empty($settings['api_key'] ?? null);
+        return ! empty($settings['bot_token'] ?? null);
     }
 }
 ```
+
+Register it in a service provider's `boot()` method:
+
+```php
+use Usamamuneerchaudhary\Notifier\Facades\Notifier;
+
+Notifier::extend('telegram', TelegramDriver::class, 'Telegram');
+```
+
+Then create a **Telegram** channel in Notifier → Channels (the type appears in the list) and add `telegram` to an event's channels. A class name is resolved from the container on every send. A closure works too, and registering a built-in type such as `sms` replaces the package's driver.
 
 ### User Preferences API
 
@@ -537,7 +575,16 @@ All widgets respect the analytics and rate limiting enabled/disabled settings.
 
 ### Data Retention
 
-Configure data retention in the analytics settings. Use the cleanup command to remove old analytics data:
+Delete old notification records with `notifier:prune`. Pending and sending notifications are always kept:
+
+```bash
+php artisan notifier:prune --days=180
+php artisan notifier:prune --days=180 --dry-run
+```
+
+Set `NOTIFIER_PRUNE_AFTER_DAYS` to drop the option, and schedule it daily: `Schedule::command('notifier:prune')->daily();`.
+
+Configure analytics retention in the analytics settings. Use the cleanup command to remove old analytics data:
 
 ```bash
 # Clean up analytics data older than retention period
@@ -620,7 +667,9 @@ php artisan migrate
 - `sendNow($user, string $eventKey, array $data = [])`: Send immediately without queuing
 - `sendToChannel($user, string $eventKey, string $channelType, array $data = [])`: Send to a specific channel
 - `schedule($user, string $eventKey, Carbon $scheduledAt, array $data = [])`: Schedule a notification
-- `registerChannel(string $type, $handler)`: Register a custom channel driver
+- `cancelScheduled($user, ?string $eventKey = null)`: Cancel scheduled notifications that have not gone out, returning how many were cancelled
+- `extend(string $type, ChannelDriverInterface|Closure|string $driver, ?string $label = null)`: Register a channel driver
+- `registerChannel(string $type, $handler, ?string $label = null)`: Same as `extend()`, without the fluent return
 - `registerEvent(string $key, array $config)`: Register an event configuration
 - `getRegisteredChannels()`: Get all registered channel types
 - `getRegisteredEvents()`: Get all registered event keys
@@ -716,7 +765,7 @@ The package includes comprehensive tests covering:
 - `Notifier::fake()`
 - Analytics cleanup command
 
-## Roadmap (not in 2.0)
+## Roadmap
 
 Polymorphic / on-demand recipients, localised templates, live preview and test send, template versioning and A/B tests, Blade or Markdown syntax, digests and quiet hours, a Laravel `Notification` bridge, multi-tenancy, per-link click events, and CSV export. See [UPGRADE.md](UPGRADE.md) for 1.5 → 2.0 notes.
 
@@ -752,6 +801,7 @@ php artisan notifier:test user.registered --user=1 --channel=email
 - `php artisan notifier:install` - Install the package and create sample data
 - `php artisan notifier:test {event} [options]` - Send test notifications
 - `php artisan notifier:cleanup-analytics [--dry-run]` - Clean up old analytics data based on retention settings
+- `php artisan notifier:prune [--days=] [--dry-run]` - Delete old notification records
 
 ### Cleanup Analytics Command
 

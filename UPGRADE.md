@@ -1,5 +1,24 @@
 # Upgrade Guide
 
+## 2.0 to 2.1
+
+2.1 has no migrations and no breaking API changes. Update the package:
+
+```bash
+composer require usamamuneerchaudhary/filament-notifier:^2.1
+```
+
+Three behaviour changes are worth knowing about:
+
+- **Delivery-time checks.** A queued notification is cancelled, rather than sent, when the recipient has since turned that channel off for the event, or when an admin has switched off the event or channel. It ends up with the new `cancelled` status and the reason in `error`. If you filter on `status`, include `cancelled` where it matters.
+- **Inactive events and templates no longer send.** Check Notifier → Events and Templates before upgrading if you rely on an inactive record still sending.
+- **Scheduled notifications and rate limits.** A scheduled notification takes its rate-limit slot when it is sent. If the limit is full, it waits for a slot even in `drop` mode, rather than being dropped.
+
+Settings reads are now cached for 5 minutes. If you run several servers on a per-server cache store (`file` or `array`), admin changes can take up to that long to reach the other servers. Use a shared store, or set `NOTIFIER_SETTINGS_CACHE_TTL=0`.
+
+If you registered custom drivers with `registerChannel()`, they now actually deliver. Switching to `Notifier::extend()` is optional.
+
+
 ## 1.5 to 2.0
 
 2.0 is additive at the database layer. Run the new migrations after updating the package. A few configuration and environment requirements changed.
