@@ -28,9 +28,13 @@ class SendNotificationJob implements ShouldQueue
 
     public $timeout = 30;
 
+    /**
+     * @param  int|null  $notBefore  Unix time the job was delayed until, so a long delay does not use up retryUntil().
+     */
     public function __construct(
         protected int $notificationId,
-        protected bool $respectRateLimit = false
+        protected bool $respectRateLimit = false,
+        protected ?int $notBefore = null,
     ) {
         $this->tries = (int) config('notifier.defaults.retries', 3);
         $this->timeout = (int) config('notifier.defaults.timeout', 30);
@@ -52,11 +56,18 @@ class SendNotificationJob implements ShouldQueue
     }
 
     /**
-     * Deferred (rate limited) jobs may be released many times while they wait for a free slot.
+     * Deferred (rate limited) and scheduled jobs may be released many times while they wait for a free slot.
+     *
+     * Laravel evaluates this when the job is dispatched, so the day is counted from when the job
+     * becomes available. Otherwise anything delayed by more than a day would expire before it ran.
      */
     public function retryUntil(): ?\DateTimeInterface
     {
-        return $this->respectRateLimit ? now()->addDay() : null;
+        if (! $this->respectRateLimit) {
+            return null;
+        }
+
+        return now()->setTimestamp(max(now()->getTimestamp(), $this->notBefore ?? 0))->addDay();
     }
 
     public function handle(): void

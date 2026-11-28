@@ -316,7 +316,10 @@ class NotifierManager
     ): ?Notification {
         $rateLimitingService = app(RateLimitingService::class);
         $userId = $user->id ?? null;
-        $retryAfter = $rateLimitingService->attempt($userId, $channelType);
+
+        // Scheduled notifications take their rate-limit slot when they are sent, not when they are scheduled.
+        $isScheduled = $scheduledAt !== null && $scheduledAt->isFuture();
+        $retryAfter = $isScheduled ? null : $rateLimitingService->attempt($userId, $channelType);
         $isRateLimited = $retryAfter !== null;
 
         if ($isRateLimited && $rateLimitingService->mode() !== RateLimitingService::MODE_DEFER) {
@@ -368,14 +371,18 @@ class NotifierManager
             $delay = max($delay, $retryAfter + random_int(0, 5));
         }
 
-        $this->dispatchJob($notification, $isRateLimited, $delay > 0 ? $delay : null, $synchronous && $delay === 0);
+        $this->dispatchJob($notification, $isRateLimited || $isScheduled, $delay > 0 ? $delay : null, $synchronous && $delay === 0);
 
         return $notification;
     }
 
     protected function dispatchJob(Notification $notification, bool $respectRateLimit, ?int $delaySeconds, bool $synchronous = false): void
     {
-        $job = new SendNotificationJob($notification->id, $respectRateLimit);
+        $job = new SendNotificationJob(
+            $notification->id,
+            $respectRateLimit,
+            $delaySeconds !== null ? now()->addSeconds($delaySeconds)->getTimestamp() : null,
+        );
 
         $queue = config('notifier.defaults.queue');
         if (is_string($queue) && $queue !== '') {
