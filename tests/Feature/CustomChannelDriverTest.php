@@ -75,4 +75,15 @@ class CustomChannelDriverTest extends UserTestCase
         $this->assertSame('Whatsapp', $labels['whatsapp']);
         $this->assertSame('Email', $labels['email']);
     }
+
+    public function test_active_database_channels_are_listed_without_registering_them_at_boot(): void
+    {
+        $this->makeChannel('slack');
+        $this->makeChannel('discord', active: false);
+
+        $channels = Notifier::getRegisteredChannels();
+
+        $this->assertContains('slack', $channels);
+        $this->assertNotContains('discord', $channels);
+    }
 }

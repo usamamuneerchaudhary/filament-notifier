@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
 use Usamamuneerchaudhary\Notifier\Jobs\SendNotificationJob;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
+use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Models\NotificationTemplate;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ChannelDriverInterface;
@@ -388,9 +389,18 @@ class NotifierManager
         }
     }
 
+    /**
+     * Registered channel types plus the channels that are active in the database.
+     */
     public function getRegisteredChannels(): array
     {
-        return array_keys($this->channels);
+        try {
+            $active = NotificationChannel::where('is_active', true)->pluck('type')->all();
+        } catch (\Throwable) {
+            $active = [];
+        }
+
+        return array_values(array_unique(array_merge(array_keys($this->channels), $active)));
     }
 
     public function getRegisteredEvents(): array
