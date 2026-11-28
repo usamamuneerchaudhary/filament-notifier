@@ -32,6 +32,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Settings Cache
+    |--------------------------------------------------------------------------
+    |
+    | Admin settings (rate limits, analytics, preferences) are read for every
+    | notification. They are cached for this many seconds and forgotten when a
+    | setting is saved. Use a shared cache store when you run several servers,
+    | or set 0 to always read from the database.
+    |
+    */
+    'cache' => [
+        'settings_ttl' => env('NOTIFIER_SETTINGS_CACHE_TTL', 300),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Click Tracking Redirects
     |--------------------------------------------------------------------------
     |
