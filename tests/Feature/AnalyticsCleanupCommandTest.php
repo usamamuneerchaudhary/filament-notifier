@@ -121,4 +121,42 @@ class AnalyticsCleanupCommandTest extends TestCase
         $this->assertEquals(0, $result);
         $this->assertStringContainsString('No old analytics data found', Artisan::output());
     }
+
+    public function test_cleanup_command_resets_old_analytics_and_keeps_recent_ones()
+    {
+        NotificationSetting::set('analytics', ['enabled' => true, 'retention_days' => 30], 'analytics');
+
+        $make = function (int $daysAgo): Notification {
+            $notification = Notification::create([
+                'notification_template_id' => NotificationTemplate::first()->id,
+                'user_id' => 1,
+                'channel' => 'email',
+                'subject' => 'Test',
+                'content' => 'Test',
+                'status' => 'sent',
+                'opened_at' => Carbon::now()->subDays($daysAgo),
+                'opens_count' => 3,
+                'clicks_count' => 1,
+            ]);
+            $notification->forceFill(['created_at' => Carbon::now()->subDays($daysAgo)])->save();
+
+            return $notification;
+        };
+
+        $old = [$make(40), $make(50)];
+        $recent = $make(5);
+
+        $this->artisan('notifier:cleanup-analytics')
+            ->expectsOutputToContain('cleaned up analytics data for 2 notification(s)')
+            ->assertSuccessful();
+
+        foreach ($old as $notification) {
+            $notification->refresh();
+            $this->assertNull($notification->opened_at);
+            $this->assertSame(0, (int) $notification->opens_count);
+            $this->assertSame(0, (int) $notification->clicks_count);
+        }
+
+        $this->assertSame(3, (int) $recent->fresh()->opens_count);
+    }
 }
