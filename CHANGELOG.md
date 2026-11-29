@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented in this file.
 
-## [2.1] - Unreleased
+## [2.1]
 
 ### Added
 
