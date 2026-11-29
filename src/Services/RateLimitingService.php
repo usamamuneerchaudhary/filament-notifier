@@ -4,7 +4,6 @@ namespace Usamamuneerchaudhary\Notifier\Services;
 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Usamamuneerchaudhary\Notifier\Models\NotificationSetting;
 
 class RateLimitingService
@@ -55,7 +54,7 @@ class RateLimitingService
             if ($count > $limit['max']) {
                 $retryAfter = max($retryAfter ?? 0, $this->secondsUntilReset($limit['period'], $now));
 
-                Log::warning("Rate limit exceeded: {$limit['period']} limit ({$limit['max']})", [
+                ThrottledLogger::log('warning', "rate-limit-exceeded:{$limit['scope']}:{$limit['period']}", "Rate limit exceeded: {$limit['period']} limit ({$limit['max']})", [
                     'scope' => $limit['scope'],
                     'current_count' => $count - 1,
                     'limit' => $limit['max'],
@@ -227,7 +226,7 @@ class RateLimitingService
         $count = (int) Cache::get($key, 0);
 
         if ($count >= $maxLimit) {
-            Log::warning("Rate limit exceeded: {$period} limit ({$maxLimit})", [
+            ThrottledLogger::log('warning', "rate-limit-exceeded:{$period}", "Rate limit exceeded: {$period} limit ({$maxLimit})", [
                 'current_count' => $count,
                 'limit' => $maxLimit,
                 'period' => $period,

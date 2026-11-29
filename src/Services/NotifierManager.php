@@ -129,21 +129,24 @@ class NotifierManager
         try {
             $eventConfig = $this->getEventConfig($eventKey);
             if (! $eventConfig) {
-                Log::warning("Event configuration not found for: {$eventKey}");
+                ThrottledLogger::log('warning', "missing-event:{$eventKey}", "Event configuration not found for: {$eventKey}");
 
                 return;
             }
 
             $template = $this->getTemplate($eventConfig['template'] ?? null);
             if (! $template) {
-                Log::warning("Template not found for event: {$eventKey}");
+                ThrottledLogger::log('warning', "missing-template:{$eventKey}", "Template not found for event: {$eventKey}");
 
                 return;
             }
 
             $preferences = app(PreferenceService::class)->getUserPreferences($user, $eventKey);
             if (! app(PreferenceService::class)->shouldSendToChannel($user, $channelType, $preferences)) {
-                Log::info("Channel {$channelType} is not available, active or enabled for the user");
+                ThrottledLogger::log('info', "channel-unavailable:{$eventKey}:{$channelType}", "Channel {$channelType} is not available, active or enabled for the user", [
+                    'event_key' => $eventKey,
+                    'channel' => $channelType,
+                ]);
 
                 return;
             }
@@ -247,14 +250,14 @@ class NotifierManager
         try {
             $eventConfig = $this->getEventConfig($eventKey);
             if (! $eventConfig) {
-                Log::warning("Event configuration not found for: {$eventKey}");
+                ThrottledLogger::log('warning', "missing-event:{$eventKey}", "Event configuration not found for: {$eventKey}");
 
                 return;
             }
 
             $template = $this->getTemplate($eventConfig['template'] ?? null);
             if (! $template) {
-                Log::warning("Template not found for event: {$eventKey}");
+                ThrottledLogger::log('warning', "missing-template:{$eventKey}", "Template not found for event: {$eventKey}");
 
                 return;
             }
@@ -282,7 +285,7 @@ class NotifierManager
         $event = NotificationEvent::where('key', $eventKey)->first();
 
         if ($event && ! $event->is_active) {
-            Log::info("Notification event {$eventKey} is inactive; nothing was sent.");
+            ThrottledLogger::log('info', "inactive-event:{$eventKey}", "Notification event {$eventKey} is inactive; nothing was sent.");
 
             return null;
         }
@@ -346,7 +349,7 @@ class NotifierManager
         $isRateLimited = $retryAfter !== null;
 
         if ($isRateLimited && $rateLimitingService->mode() !== RateLimitingService::MODE_DEFER) {
-            Log::warning('Notification creation blocked due to rate limit', [
+            ThrottledLogger::log('warning', "rate-limited:{$eventKey}:{$channelType}", 'Notification creation blocked due to rate limit', [
                 'user_id' => $userId,
                 'event_key' => $eventKey,
                 'channel' => $channelType,

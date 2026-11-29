@@ -47,6 +47,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Log Throttling
+    |--------------------------------------------------------------------------
+    |
+    | Messages that repeat once per recipient (a channel the user turned off,
+    | an inactive event, a rate limit being hit) are logged once per this many
+    | seconds instead of once per user. The next line logged says how many were
+    | suppressed. Keeps a large send from flooding your logs and log-billed
+    | services such as Nightwatch. Set 0 to log every occurrence.
+    |
+    */
+    'logging' => [
+        'throttle' => env('NOTIFIER_LOG_THROTTLE', 300),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Pruning
     |--------------------------------------------------------------------------
     |

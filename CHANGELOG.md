@@ -2,6 +2,12 @@
 
 All notable changes to this package are documented in this file.
 
+## [2.2] - 2023-10-11
+
+### Fixed
+
+- Sending to many users no longer writes the same log line once per recipient. "Channel X is not available, active or enabled for the user", "event is inactive", "blocked due to rate limit", "rate limit exceeded" and the missing event and template warnings are now logged once per 5 minutes, and the next line logged says how many were suppressed. A large send used to flood your logs and log-billed services such as Nightwatch. Change the window with `logging.throttle` (`NOTIFIER_LOG_THROTTLE`), or set it to `0` to log every occurrence. Delivery errors are still logged every time.
+
 ## [2.1]
 
 ### Added
