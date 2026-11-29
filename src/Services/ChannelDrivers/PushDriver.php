@@ -14,8 +14,10 @@ use Usamamuneerchaudhary\Notifier\Services\FcmAccessTokenProvider;
  * Settings: `firebase_project_id` and `firebase_service_account` (the service account JSON, or a path to it).
  * The device token is read from `$user->fcm_token` or `$user->push_token`.
  */
-class PushDriver implements ChannelDriverInterface, ProvidesDeliveryReference
+class PushDriver implements ChannelDriverInterface, ProvidesDeliveryReference, ReportsFailureReason
 {
+    use RecordsFailureReason;
+
     protected ?string $messageId = null;
 
     public function send(Notification $notification): bool
@@ -26,12 +28,12 @@ class PushDriver implements ChannelDriverInterface, ProvidesDeliveryReference
             if (! $channel || ! $this->validateSettings($channel->settings ?? [])) {
                 Log::warning('Push notification failed: configure firebase_project_id and firebase_service_account (the legacy FCM server key is no longer supported).');
 
-                return false;
+                return $this->failWith('The push channel needs firebase_project_id and firebase_service_account.');
             }
 
             $user = $notification->user;
             if (! $user) {
-                return false;
+                return $this->failWith('The notification has no recipient.');
             }
 
             $deviceToken = $user->fcm_token ?? $user->push_token ?? null;
@@ -39,7 +41,7 @@ class PushDriver implements ChannelDriverInterface, ProvidesDeliveryReference
             if (! $deviceToken) {
                 Log::warning("Push notification failed: No FCM token for user {$user->id}");
 
-                return false;
+                return $this->failWith('The recipient has no push token (fcm_token or push_token).');
             }
 
             $settings = $channel->settings;
@@ -64,7 +66,7 @@ class PushDriver implements ChannelDriverInterface, ProvidesDeliveryReference
             if (! $response->successful()) {
                 Log::error('Push notification failed: '.$response->body());
 
-                return false;
+                return $this->failWithResponse('FCM', $response);
             }
 
             $name = $response->json('name');
@@ -74,7 +76,7 @@ class PushDriver implements ChannelDriverInterface, ProvidesDeliveryReference
         } catch (\Throwable $e) {
             Log::error('Push notification failed: '.$e->getMessage());
 
-            return false;
+            return $this->failWith('Push request failed: '.$e->getMessage());
         }
     }
 

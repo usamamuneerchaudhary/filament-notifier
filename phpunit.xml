@@ -8,14 +8,14 @@
          stopOnFailure="false"
          colors="true">
     <testsuites>
-        <testsuite name="LaraClient test suite">
+        <testsuite name="Filament Notifier">
             <directory suffix="Test.php">./tests</directory>
         </testsuite>
     </testsuites>
-    <coverage>
+    <source>
         <include>
             <directory suffix=".php">./src</directory>
         </include>
-    </coverage>
+    </source>
 </phpunit>
 

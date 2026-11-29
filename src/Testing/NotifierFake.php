@@ -20,6 +20,11 @@ class NotifierFake extends NotifierManager
      */
     protected array $sent = [];
 
+    /**
+     * @var array<int, array{user: mixed, event: string, data: array<string, mixed>, channel: string|null, scheduled_at: Carbon|null, immediate: bool}>
+     */
+    protected array $cancelled = [];
+
     public function send($user, string $eventKey, array $data = []): void
     {
         $this->record($user, $eventKey, $data);
@@ -38,6 +43,42 @@ class NotifierFake extends NotifierManager
     public function schedule($user, string $eventKey, Carbon $scheduledAt, array $data = []): void
     {
         $this->record($user, $eventKey, $data, scheduledAt: $scheduledAt);
+    }
+
+    /**
+     * Removes matching scheduled sends from the recorded list, as the real notifier would cancel them.
+     */
+    public function cancelScheduled($user, ?string $eventKey = null): int
+    {
+        $kept = [];
+        $count = 0;
+
+        foreach ($this->sent as $record) {
+            $matches = $record['scheduled_at'] !== null
+                && ($eventKey === null || $record['event'] === $eventKey)
+                && $this->isSameUser($record['user'], $user);
+
+            if ($matches) {
+                $this->cancelled[] = $record;
+                $count++;
+
+                continue;
+            }
+
+            $kept[] = $record;
+        }
+
+        $this->sent = $kept;
+
+        return $count;
+    }
+
+    public function assertCancelled(string $eventKey): void
+    {
+        PHPUnit::assertNotEmpty(
+            array_filter($this->cancelled, fn (array $record): bool => $record['event'] === $eventKey),
+            "The expected [{$eventKey}] scheduled notification was not cancelled."
+        );
     }
 
     /**

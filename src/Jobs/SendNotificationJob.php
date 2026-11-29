@@ -12,9 +12,13 @@ use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
 use Usamamuneerchaudhary\Notifier\Events\NotificationStatusUpdated;
 use Usamamuneerchaudhary\Notifier\Exceptions\DeliveryFailedException;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
+use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
+use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDriverFactory;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ProvidesDeliveryReference;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ReportsFailureReason;
 use Usamamuneerchaudhary\Notifier\Services\NotifierManager;
+use Usamamuneerchaudhary\Notifier\Services\PreferenceService;
 use Usamamuneerchaudhary\Notifier\Services\RateLimitingService;
 
 class SendNotificationJob implements ShouldQueue
@@ -25,9 +29,13 @@ class SendNotificationJob implements ShouldQueue
 
     public $timeout = 30;
 
+    /**
+     * @param  int|null  $notBefore  Unix time the job was delayed until, so a long delay does not use up retryUntil().
+     */
     public function __construct(
         protected int $notificationId,
-        protected bool $respectRateLimit = false
+        protected bool $respectRateLimit = false,
+        protected ?int $notBefore = null,
     ) {
         $this->tries = (int) config('notifier.defaults.retries', 3);
         $this->timeout = (int) config('notifier.defaults.timeout', 30);
@@ -49,11 +57,18 @@ class SendNotificationJob implements ShouldQueue
     }
 
     /**
-     * Deferred (rate limited) jobs may be released many times while they wait for a free slot.
+     * Deferred (rate limited) and scheduled jobs may be released many times while they wait for a free slot.
+     *
+     * Laravel evaluates this when the job is dispatched, so the day is counted from when the job
+     * becomes available. Otherwise anything delayed by more than a day would expire before it ran.
      */
     public function retryUntil(): ?\DateTimeInterface
     {
-        return $this->respectRateLimit ? now()->addDay() : null;
+        if (! $this->respectRateLimit) {
+            return null;
+        }
+
+        return now()->setTimestamp(max(now()->getTimestamp(), $this->notBefore ?? 0))->addDay();
     }
 
     public function handle(): void
@@ -66,7 +81,15 @@ class SendNotificationJob implements ShouldQueue
             return;
         }
 
-        if (in_array($notification->status, NotificationStatus::dispatchedValues(), true)) {
+        if (in_array($notification->status, NotificationStatus::dispatchedValues(), true) || $notification->isCancelled()) {
+            return;
+        }
+
+        $reason = $this->cancellationReason($notification);
+
+        if ($reason !== null) {
+            $notification->cancel($reason);
+
             return;
         }
 
@@ -89,7 +112,9 @@ class SendNotificationJob implements ShouldQueue
 
         try {
             if (! $driver->send($notification)) {
-                throw new DeliveryFailedException('Driver failed to send notification');
+                $reason = $driver instanceof ReportsFailureReason ? $driver->failureReason() : null;
+
+                throw new DeliveryFailedException(filled($reason) ? $reason : 'Driver failed to send notification');
             }
 
             $this->updateStatus($notification, NotificationStatus::Sent, [
@@ -117,6 +142,40 @@ class SendNotificationJob implements ShouldQueue
         if ($notification) {
             $this->markAsFailed($notification, $exception->getMessage());
         }
+    }
+
+    /**
+     * Why this notification should no longer go out, checked when it is delivered rather than
+     * when it was queued. Scheduled, deferred and retried notifications can wait a long time,
+     * and an unsubscribe or an admin switching something off in between must still win.
+     */
+    protected function cancellationReason(Notification $notification): ?string
+    {
+        if ($notification->event_key !== null) {
+            $event = NotificationEvent::where('key', $notification->event_key)->first();
+
+            if ($event && ! $event->is_active) {
+                return 'The event was switched off before delivery.';
+            }
+        }
+
+        $channel = NotificationChannel::where('type', $notification->channel)->first();
+
+        if ($channel && ! $channel->is_active) {
+            return 'The channel was switched off before delivery.';
+        }
+
+        $user = $notification->event_key !== null && $notification->user_id !== null ? $notification->user : null;
+
+        if ($user) {
+            $preferences = app(PreferenceService::class)->getUserPreferences($user, $notification->event_key);
+
+            if (array_key_exists($notification->channel, $preferences) && ! $preferences[$notification->channel]) {
+                return 'The recipient turned this channel off before delivery.';
+            }
+        }
+
+        return null;
     }
 
     /**

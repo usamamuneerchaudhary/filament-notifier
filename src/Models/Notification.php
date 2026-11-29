@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
+use Usamamuneerchaudhary\Notifier\Events\NotificationStatusUpdated;
 
 class Notification extends Model
 {
@@ -82,6 +83,43 @@ class Notification extends Model
         $status = $this->statusEnum();
 
         return $status !== null && in_array($status, NotificationStatus::retryable(), true);
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->statusEnum() === NotificationStatus::Cancelled;
+    }
+
+    /**
+     * Cancel a notification that has not been handed to a provider yet.
+     *
+     * Only pending notifications (scheduled, deferred or waiting to retry) can be cancelled.
+     * The update is conditional, so a worker that is already sending wins the race.
+     */
+    public function cancel(?string $reason = null): bool
+    {
+        if ($this->statusEnum() !== NotificationStatus::Pending) {
+            return false;
+        }
+
+        $updated = static::whereKey($this->getKey())
+            ->where('status', NotificationStatus::Pending->value)
+            ->update([
+                'status' => NotificationStatus::Cancelled->value,
+                'error' => $reason,
+                'next_retry_at' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            return false;
+        }
+
+        $this->refresh();
+
+        NotificationStatusUpdated::dispatch($this, NotificationStatus::Pending, NotificationStatus::Cancelled);
+
+        return true;
     }
 
     public function isFallback(): bool

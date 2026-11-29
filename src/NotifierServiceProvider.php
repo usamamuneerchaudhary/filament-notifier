@@ -2,9 +2,7 @@
 
 namespace Usamamuneerchaudhary\Notifier;
 
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Livewire\LivewireServiceProvider;
@@ -12,6 +10,7 @@ use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Usamamuneerchaudhary\Notifier\Commands\CleanupAnalyticsCommand;
 use Usamamuneerchaudhary\Notifier\Commands\NotifierInstallCommand;
+use Usamamuneerchaudhary\Notifier\Commands\PruneNotificationsCommand;
 use Usamamuneerchaudhary\Notifier\Commands\SendTestNotificationCommand;
 use Usamamuneerchaudhary\Notifier\Http\Controllers\NotificationPreferenceController;
 use Usamamuneerchaudhary\Notifier\Http\Controllers\NotificationTrackingController;
@@ -24,7 +23,6 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Models\NotificationPreference;
 use Usamamuneerchaudhary\Notifier\Models\NotificationTemplate;
 use Usamamuneerchaudhary\Notifier\Services\AnalyticsService;
-use Usamamuneerchaudhary\Notifier\Services\ChannelDriverFactory;
 use Usamamuneerchaudhary\Notifier\Services\DeliveryStatusService;
 use Usamamuneerchaudhary\Notifier\Services\NotificationRepository;
 use Usamamuneerchaudhary\Notifier\Services\NotifierManager;
@@ -59,6 +57,7 @@ class NotifierServiceProvider extends PackageServiceProvider
                 NotifierInstallCommand::class,
                 SendTestNotificationCommand::class,
                 CleanupAnalyticsCommand::class,
+                PruneNotificationsCommand::class,
             ]);
     }
 
@@ -88,7 +87,6 @@ class NotifierServiceProvider extends PackageServiceProvider
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'notifier');
 
-        $this->registerChannelsFromDatabase();
         $this->registerApiRoutes();
         $this->registerTrackingRoutes();
         $this->registerUnsubscribeRoutes();
@@ -173,28 +171,5 @@ class NotifierServiceProvider extends PackageServiceProvider
         return class_exists(Sanctum::class)
             ? ['api', 'auth:sanctum']
             : ['web', 'auth'];
-    }
-
-    protected function registerChannelsFromDatabase(): void
-    {
-        try {
-            if (! Schema::hasTable('notifier_channels')) {
-                return;
-            }
-
-            $notifier = $this->app->make('notifier');
-            $channels = NotificationChannel::where('is_active', true)->get();
-
-            $driverFactory = new ChannelDriverFactory;
-            foreach ($channels as $channel) {
-                $driver = $driverFactory->create($channel->type);
-                if ($driver) {
-                    $notifier->registerChannel($channel->type, $driver);
-                }
-            }
-        } catch (\Exception $e) {
-            Log::info($e->getMessage());
-            // Silently fail
-        }
     }
 }

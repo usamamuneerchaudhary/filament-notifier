@@ -3,7 +3,6 @@
 namespace Usamamuneerchaudhary\Notifier\Commands;
 
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationSetting;
 
@@ -75,13 +74,13 @@ class CleanupAnalyticsCommand extends Command
             return Command::SUCCESS;
         }
 
-        $updated = 0;
-        $notifications = $query->get();
-
-        foreach ($notifications as $notification) {
-            DB::statement('UPDATE notifier_notifications SET opened_at = NULL, clicked_at = NULL, opens_count = 0, clicks_count = 0 WHERE id = ?', [$notification->id]);
-            $updated++;
-        }
+        // One UPDATE for the whole set, without touching updated_at.
+        $updated = $query->toBase()->update([
+            'opened_at' => null,
+            'clicked_at' => null,
+            'opens_count' => 0,
+            'clicks_count' => 0,
+        ]);
 
         $this->info("Successfully cleaned up analytics data for {$updated} notification(s).");
 

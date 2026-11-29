@@ -14,15 +14,21 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
  * Requires Laravel's `notifications` table and `->databaseNotifications()` on the panel.
  * Template data may include `action_url`, `action_label`, `status` (info|success|warning|danger) and `icon`.
  */
-class InAppDriver implements ChannelDriverInterface
+class InAppDriver implements ChannelDriverInterface, ReportsFailureReason
 {
+    use RecordsFailureReason;
+
     public function send(Notification $notification): bool
     {
         try {
             $user = $notification->user;
 
-            if (! $user || ! method_exists($user, 'notify')) {
-                return false;
+            if (! $user) {
+                return $this->failWith('The notification has no recipient.');
+            }
+
+            if (! method_exists($user, 'notify')) {
+                return $this->failWith('The user model does not use the Notifiable trait.');
             }
 
             $settings = NotificationChannel::where('type', 'in_app')->first()?->settings ?? [];
@@ -59,7 +65,7 @@ class InAppDriver implements ChannelDriverInterface
         } catch (\Throwable $e) {
             Log::error('In-app notification failed: '.$e->getMessage());
 
-            return false;
+            return $this->failWith('In-app delivery failed: '.$e->getMessage());
         }
     }
 

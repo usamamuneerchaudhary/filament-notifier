@@ -33,7 +33,7 @@ class NotificationTable
                     ->sortable(),
                 TextColumn::make('channel')
                     ->badge()
-                    ->formatStateUsing(fn (?string $state): ?string => ChannelDriverFactory::TYPES[$state] ?? $state)
+                    ->formatStateUsing(fn (?string $state): ?string => ChannelDriverFactory::labels()[$state] ?? $state)
                     ->color(fn (?string $state): string => match ($state) {
                         'email' => 'primary',
                         'sms' => 'success',
@@ -66,7 +66,7 @@ class NotificationTable
             ])
             ->filters([
                 SelectFilter::make('channel')
-                    ->options(ChannelDriverFactory::TYPES),
+                    ->options(fn (): array => ChannelDriverFactory::labels()),
                 SelectFilter::make('status')
                     ->multiple()
                     ->options(NotificationStatus::options()),
@@ -103,6 +103,21 @@ class NotificationTable
                             ->success()
                             ->send();
                     }),
+                Action::make('cancel')
+                    ->label('Cancel')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    ->modalDescription('The notification will not be sent. This cannot be undone.')
+                    ->visible(fn (Notification $record): bool => $record->statusEnum() === NotificationStatus::Pending)
+                    ->action(function (Notification $record): void {
+                        $cancelled = $record->cancel('Cancelled from the admin.');
+
+                        FilamentNotification::make()
+                            ->title($cancelled ? 'Notification cancelled' : 'The notification was already on its way')
+                            ->status($cancelled ? 'success' : 'warning')
+                            ->send();
+                    }),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -119,6 +134,22 @@ class NotificationTable
                             FilamentNotification::make()
                                 ->title($retryable->count().' notification(s) queued for retry')
                                 ->body($records->count() > $retryable->count() ? ($records->count() - $retryable->count()).' skipped because they did not fail.' : null)
+                                ->success()
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+                    BulkAction::make('cancelPending')
+                        ->label('Cancel pending')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('gray')
+                        ->requiresConfirmation()
+                        ->modalDescription('Pending notifications in the selection will not be sent. This cannot be undone.')
+                        ->action(function (Collection $records): void {
+                            $cancelled = $records->filter(fn (Notification $record): bool => $record->cancel('Cancelled from the admin.'))->count();
+
+                            FilamentNotification::make()
+                                ->title($cancelled.' notification(s) cancelled')
+                                ->body($records->count() > $cancelled ? ($records->count() - $cancelled).' skipped because they were not pending.' : null)
                                 ->success()
                                 ->send();
                         })

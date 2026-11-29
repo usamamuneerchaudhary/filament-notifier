@@ -32,6 +32,35 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Settings Cache
+    |--------------------------------------------------------------------------
+    |
+    | Admin settings (rate limits, analytics, preferences) are read for every
+    | notification. They are cached for this many seconds and forgotten when a
+    | setting is saved. Use a shared cache store when you run several servers,
+    | or set 0 to always read from the database.
+    |
+    */
+    'cache' => [
+        'settings_ttl' => env('NOTIFIER_SETTINGS_CACHE_TTL', 300),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Pruning
+    |--------------------------------------------------------------------------
+    |
+    | `php artisan notifier:prune` deletes notification records older than this
+    | many days. Pending and sending notifications are always kept. Null keeps
+    | everything unless you pass --days. Schedule it daily to keep the table small.
+    |
+    */
+    'prune' => [
+        'after_days' => env('NOTIFIER_PRUNE_AFTER_DAYS'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Click Tracking Redirects
     |--------------------------------------------------------------------------
     |

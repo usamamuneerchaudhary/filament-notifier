@@ -3,14 +3,17 @@
 namespace Usamamuneerchaudhary\Notifier\Services;
 
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
 use Usamamuneerchaudhary\Notifier\Jobs\SendNotificationJob;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
+use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Models\NotificationTemplate;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ChannelDriverInterface;
 
 class NotifierManager
 {
@@ -18,9 +21,83 @@ class NotifierManager
 
     protected array $events = [];
 
-    public function registerChannel(string $type, $handler): void
+    /** @var array<string, string> */
+    protected array $channelLabels = [];
+
+    /**
+     * Register a channel driver: an instance, a class name, or a closure that returns one.
+     * Registering a built-in type (email, sms, ...) replaces the package driver.
+     */
+    public function registerChannel(string $type, $handler, ?string $label = null): void
     {
         $this->channels[$type] = $handler;
+
+        if ($label !== null && $label !== '') {
+            $this->channelLabels[$type] = $label;
+        }
+    }
+
+    /**
+     * Fluent alias of registerChannel(), for service providers.
+     *
+     *     Notifier::extend('telegram', TelegramDriver::class, 'Telegram');
+     *
+     * @param  ChannelDriverInterface|Closure(): ChannelDriverInterface|class-string<ChannelDriverInterface>  $driver
+     */
+    public function extend(string $type, ChannelDriverInterface|Closure|string $driver, ?string $label = null): static
+    {
+        $this->registerChannel($type, $driver, $label);
+
+        return $this;
+    }
+
+    /**
+     * The registered driver for a channel type, or null when none was registered (or it is not a driver).
+     * Class names and closures are resolved on every call, so each send gets a fresh driver.
+     */
+    public function resolveDriver(string $type): ?ChannelDriverInterface
+    {
+        $handler = $this->channels[$type] ?? null;
+
+        if ($handler instanceof Closure) {
+            $handler = $handler(app());
+        } elseif (is_string($handler) && class_exists($handler)) {
+            $handler = app($handler);
+        }
+
+        return $handler instanceof ChannelDriverInterface ? $handler : null;
+    }
+
+    /**
+     * Labels for registered channel types that the package does not ship, keyed by type.
+     *
+     * @return array<string, string>
+     */
+    public function customChannelTypes(): array
+    {
+        $types = [];
+
+        foreach (array_keys($this->channels) as $type) {
+            if (isset(ChannelDriverFactory::TYPES[$type]) || ! $this->resolvesToDriver($type)) {
+                continue;
+            }
+
+            $types[$type] = $this->channelLabels[$type] ?? Str::headline($type);
+        }
+
+        return $types;
+    }
+
+    protected function resolvesToDriver(string $type): bool
+    {
+        $handler = $this->channels[$type] ?? null;
+
+        if ($handler instanceof ChannelDriverInterface) {
+            return true;
+        }
+
+        return $handler instanceof Closure
+            || (is_string($handler) && is_subclass_of($handler, ChannelDriverInterface::class));
     }
 
     public function registerEvent(string $key, array $config): void
@@ -83,6 +160,29 @@ class NotifierManager
     public function schedule($user, string $eventKey, Carbon $scheduledAt, array $data = []): void
     {
         $this->deliverToChannels($user, $eventKey, $data, scheduledAt: $scheduledAt);
+    }
+
+    /**
+     * Cancel the user's scheduled notifications that have not gone out yet, optionally for one event.
+     *
+     * @return int The number of notifications cancelled
+     */
+    public function cancelScheduled($user, ?string $eventKey = null): int
+    {
+        $userId = is_object($user) ? ($user->id ?? null) : $user;
+
+        if ($userId === null) {
+            return 0;
+        }
+
+        return Notification::query()
+            ->where('user_id', $userId)
+            ->where('status', NotificationStatus::Pending->value)
+            ->whereNotNull('scheduled_at')
+            ->when($eventKey !== null, fn ($query) => $query->where('event_key', $eventKey))
+            ->get()
+            ->filter(fn (Notification $notification): bool => $notification->cancel('Cancelled before it was sent.'))
+            ->count();
     }
 
     /**
@@ -174,15 +274,25 @@ class NotifierManager
         }
     }
 
+    /**
+     * Events switched off in the admin never send, including events registered in code.
+     */
     protected function getEventConfig(string $eventKey): ?array
     {
+        $event = NotificationEvent::where('key', $eventKey)->first();
+
+        if ($event && ! $event->is_active) {
+            Log::info("Notification event {$eventKey} is inactive; nothing was sent.");
+
+            return null;
+        }
+
         if (isset($this->events[$eventKey])) {
             return $this->events[$eventKey];
         }
 
-        $event = NotificationEvent::where('key', $eventKey)->first();
         if ($event) {
-            $template = $event->templates()->first();
+            $template = $event->templates()->where('is_active', true)->first();
             if ($template) {
                 return [
                     'channels' => $event->channelList() ?: ['email'],
@@ -211,10 +321,10 @@ class NotifierManager
         }
 
         if ($template instanceof NotificationTemplate) {
-            return $template;
+            return $template->is_active === false ? null : $template;
         }
 
-        return NotificationTemplate::where('name', $template)->first();
+        return NotificationTemplate::where('name', $template)->where('is_active', true)->first();
     }
 
     protected function createNotification(
@@ -229,7 +339,10 @@ class NotifierManager
     ): ?Notification {
         $rateLimitingService = app(RateLimitingService::class);
         $userId = $user->id ?? null;
-        $retryAfter = $rateLimitingService->attempt($userId, $channelType);
+
+        // Scheduled notifications take their rate-limit slot when they are sent, not when they are scheduled.
+        $isScheduled = $scheduledAt !== null && $scheduledAt->isFuture();
+        $retryAfter = $isScheduled ? null : $rateLimitingService->attempt($userId, $channelType);
         $isRateLimited = $retryAfter !== null;
 
         if ($isRateLimited && $rateLimitingService->mode() !== RateLimitingService::MODE_DEFER) {
@@ -281,14 +394,18 @@ class NotifierManager
             $delay = max($delay, $retryAfter + random_int(0, 5));
         }
 
-        $this->dispatchJob($notification, $isRateLimited, $delay > 0 ? $delay : null, $synchronous && $delay === 0);
+        $this->dispatchJob($notification, $isRateLimited || $isScheduled, $delay > 0 ? $delay : null, $synchronous && $delay === 0);
 
         return $notification;
     }
 
     protected function dispatchJob(Notification $notification, bool $respectRateLimit, ?int $delaySeconds, bool $synchronous = false): void
     {
-        $job = new SendNotificationJob($notification->id, $respectRateLimit);
+        $job = new SendNotificationJob(
+            $notification->id,
+            $respectRateLimit,
+            $delaySeconds !== null ? now()->addSeconds($delaySeconds)->getTimestamp() : null,
+        );
 
         $queue = config('notifier.defaults.queue');
         if (is_string($queue) && $queue !== '') {
@@ -312,9 +429,18 @@ class NotifierManager
         }
     }
 
+    /**
+     * Registered channel types plus the channels that are active in the database.
+     */
     public function getRegisteredChannels(): array
     {
-        return array_keys($this->channels);
+        try {
+            $active = NotificationChannel::where('is_active', true)->pluck('type')->all();
+        } catch (\Throwable) {
+            $active = [];
+        }
+
+        return array_values(array_unique(array_merge(array_keys($this->channels), $active)));
     }
 
     public function getRegisteredEvents(): array

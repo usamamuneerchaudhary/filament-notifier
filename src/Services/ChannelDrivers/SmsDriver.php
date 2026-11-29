@@ -6,8 +6,10 @@ use Illuminate\Support\Facades\Http;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 
-class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference
+class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference, ReportsFailureReason
 {
+    use RecordsFailureReason;
+
     protected ?string $messageId = null;
 
     public function send(Notification $notification): bool
@@ -16,12 +18,16 @@ class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference
             $channel = NotificationChannel::where('type', 'sms')->first();
 
             if (! $channel) {
-                return false;
+                return $this->failWith('The SMS channel is not configured.');
             }
 
             $user = $notification->user;
-            if (! $user || ! $user->phone) {
-                return false;
+            if (! $user) {
+                return $this->failWith('The notification has no recipient.');
+            }
+
+            if (! $user->phone) {
+                return $this->failWith('The recipient has no phone number.');
             }
 
             $settings = $channel->settings;
@@ -34,7 +40,7 @@ class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference
         } catch (\Exception $e) {
             \Log::error('SMS notification failed: '.$e->getMessage());
 
-            return false;
+            return $this->failWith('SMS request failed: '.$e->getMessage());
         }
     }
 
@@ -59,13 +65,13 @@ class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference
         $sid = $response->json('sid');
         $this->messageId = is_string($sid) ? $sid : null;
 
-        return $response->successful();
+        return $response->successful() ?: $this->failWithResponse('Twilio', $response);
     }
 
     protected function sendViaGenericApi(Notification $notification, array $settings, string $phone): bool
     {
         if (! isset($settings['api_url']) || ! isset($settings['api_key'])) {
-            return false;
+            return $this->failWith('The SMS channel needs Twilio credentials, or api_url and api_key.');
         }
 
         $response = Http::withHeaders([
@@ -76,7 +82,7 @@ class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference
             'message' => $notification->content,
         ]);
 
-        return $response->successful();
+        return $response->successful() ?: $this->failWithResponse('The SMS API', $response);
     }
 
     public function deliveryReference(): ?string

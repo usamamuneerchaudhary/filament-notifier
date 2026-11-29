@@ -11,8 +11,10 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Services\AnalyticsService;
 use Usamamuneerchaudhary\Notifier\Services\UnsubscribeService;
 
-class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference
+class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference, ReportsFailureReason
 {
+    use RecordsFailureReason;
+
     protected ?string $messageId = null;
 
     public function send(Notification $notification): bool
@@ -21,8 +23,12 @@ class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference
             $channel = NotificationChannel::where('type', 'email')->first();
             $user = $notification->user;
 
-            if (! $user || ! $user->email) {
-                return false;
+            if (! $user) {
+                return $this->failWith('The notification has no recipient.');
+            }
+
+            if (! $user->email) {
+                return $this->failWith('The recipient has no email address.');
             }
 
             $settings = $channel->settings ?? [];
@@ -68,7 +74,7 @@ class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference
         } catch (\Exception $e) {
             Log::error('Email notification failed: '.$e->getMessage());
 
-            return false;
+            return $this->failWith('The mailer failed: '.$e->getMessage());
         }
     }
 

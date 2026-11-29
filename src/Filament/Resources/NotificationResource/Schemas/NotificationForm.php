@@ -29,7 +29,7 @@ class NotificationForm
                             ->required()
                             ->searchable(),
                         Select::make('channel')
-                            ->options(ChannelDriverFactory::TYPES)
+                            ->options(fn (): array => ChannelDriverFactory::labels())
                             ->required(),
                         TextInput::make('subject')
                             ->maxLength(255),
