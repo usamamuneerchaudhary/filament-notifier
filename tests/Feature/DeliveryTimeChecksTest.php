@@ -13,6 +13,7 @@ use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Services\PreferenceService;
+use Usamamuneerchaudhary\Notifier\Services\RateLimitingService;
 use Usamamuneerchaudhary\Notifier\Tests\Fixtures\User;
 use Usamamuneerchaudhary\Notifier\Tests\UserTestCase;
 
@@ -83,6 +84,30 @@ class DeliveryTimeChecksTest extends UserTestCase
         $notification = Notification::firstOrFail();
         $this->assertSame(NotificationStatus::Cancelled->value, $notification->status);
         $this->assertSame('Not needed', $notification->error);
+    }
+
+    public function test_a_cancel_that_lands_while_the_worker_is_checking_wins(): void
+    {
+        $notification = Notification::firstOrFail();
+
+        $this->app->instance(RateLimitingService::class, new class($notification) extends RateLimitingService
+        {
+            public function __construct(private Notification $notification) {}
+
+            public function attempt(mixed $userId = null, ?string $channel = null): ?int
+            {
+                $this->notification->cancel('Cancelled while the worker was checking.');
+
+                return null;
+            }
+        });
+
+        (new SendNotificationJob($notification->id, true))->handle();
+
+        $notification->refresh();
+        $this->assertSame(NotificationStatus::Cancelled->value, $notification->status);
+        $this->assertSame('Cancelled while the worker was checking.', $notification->error);
+        Mail::assertNothingOutgoing();
     }
 
     public function test_only_pending_notifications_can_be_cancelled(): void

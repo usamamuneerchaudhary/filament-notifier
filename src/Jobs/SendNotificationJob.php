@@ -105,10 +105,9 @@ class SendNotificationJob implements ShouldQueue
             return;
         }
 
-        $this->updateStatus($notification, NotificationStatus::Sending, [
-            'attempts' => $notification->attempts + 1,
-            'next_retry_at' => null,
-        ]);
+        if (! $this->claim($notification)) {
+            return;
+        }
 
         try {
             if (! $driver->send($notification)) {
@@ -176,6 +175,36 @@ class SendNotificationJob implements ShouldQueue
         }
 
         return null;
+    }
+
+    /**
+     * Move the notification to sending, but only while it is still pending (or sending, after a
+     * crashed attempt). Returns false when it was cancelled in the meantime, so nothing goes out.
+     */
+    protected function claim(Notification $notification): bool
+    {
+        $previous = $notification->statusEnum();
+
+        $claimed = Notification::whereKey($notification->getKey())
+            ->whereIn('status', [NotificationStatus::Pending->value, NotificationStatus::Sending->value])
+            ->update([
+                'status' => NotificationStatus::Sending->value,
+                'attempts' => $notification->attempts + 1,
+                'next_retry_at' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($claimed === 0) {
+            return false;
+        }
+
+        $notification->refresh();
+
+        if ($previous !== NotificationStatus::Sending) {
+            NotificationStatusUpdated::dispatch($notification, $previous, NotificationStatus::Sending);
+        }
+
+        return true;
     }
 
     /**
