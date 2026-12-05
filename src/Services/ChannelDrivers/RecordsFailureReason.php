@@ -3,6 +3,7 @@
 namespace Usamamuneerchaudhary\Notifier\Services\ChannelDrivers;
 
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Str;
 
 /**
  * Implements ReportsFailureReason: return $this->failWith('...') from send().
@@ -31,9 +32,17 @@ trait RecordsFailureReason
         return $secret !== null && $secret !== '' ? str_replace($secret, '[webhook URL]', $message) : $message;
     }
 
+    /**
+     * Record a provider's error response. JSON bodies give their message; plain-text bodies,
+     * such as Slack's "channel_not_found", are kept as they are (up to 200 characters).
+     */
     protected function failWithResponse(string $provider, Response $response): bool
     {
         $detail = $response->json('message') ?? $response->json('error.message') ?? null;
+
+        if (! is_string($detail) && $response->json() === null) {
+            $detail = Str::limit(trim($response->body()), 200, '');
+        }
 
         return $this->failWith(trim("{$provider} returned HTTP {$response->status()}. ".(is_string($detail) ? $detail : '')));
     }

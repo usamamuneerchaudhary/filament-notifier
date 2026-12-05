@@ -25,9 +25,9 @@ class DriverFailureReasonTest extends UserTestCase
         $this->assertSame('The recipient has no phone number.', $notification->error);
     }
 
-    public function test_a_provider_error_response_is_recorded(): void
+    public function test_a_plain_text_provider_error_is_recorded(): void
     {
-        Http::fake(['hooks.slack.test/*' => Http::response(['message' => 'channel_not_found'], 404)]);
+        Http::fake(['hooks.slack.test/*' => Http::response('channel_not_found', 404, ['Content-Type' => 'text/plain'])]);
 
         $this->makeChannel('slack', ['webhook_url' => 'https://hooks.slack.test/abc']);
         $this->makeTemplate($this->makeEvent('deploy', ['channels' => ['slack']]));
@@ -35,6 +35,18 @@ class DriverFailureReasonTest extends UserTestCase
         Notifier::sendNow($this->makeUser(), 'deploy');
 
         $this->assertSame('Slack returned HTTP 404. channel_not_found', Notification::firstOrFail()->error);
+    }
+
+    public function test_a_json_provider_error_is_recorded(): void
+    {
+        Http::fake(['discord.test/*' => Http::response(['message' => 'Unknown Webhook', 'code' => 10015], 404)]);
+
+        $this->makeChannel('discord', ['webhook_url' => 'https://discord.test/api/webhooks/123/abc']);
+        $this->makeTemplate($this->makeEvent('deploy', ['channels' => ['discord']]));
+
+        Notifier::sendNow($this->makeUser(), 'deploy');
+
+        $this->assertSame('Discord returned HTTP 404. Unknown Webhook', Notification::firstOrFail()->error);
     }
 
     public function test_a_connection_error_never_stores_or_logs_the_webhook_url(): void
