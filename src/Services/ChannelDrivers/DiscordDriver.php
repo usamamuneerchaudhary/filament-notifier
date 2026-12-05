@@ -12,6 +12,8 @@ class DiscordDriver implements ChannelDriverInterface, ReportsFailureReason
 
     public function send(Notification $notification): bool
     {
+        $webhookUrl = null;
+
         try {
             $channel = NotificationChannel::where('type', 'discord')->first();
 
@@ -20,7 +22,7 @@ class DiscordDriver implements ChannelDriverInterface, ReportsFailureReason
             }
 
             $settings = $channel->settings;
-            $webhookUrl = $settings['webhook_url'];
+            $webhookUrl = (string) $settings['webhook_url'];
 
             // Discord webhook payload
             $payload = [
@@ -47,9 +49,11 @@ class DiscordDriver implements ChannelDriverInterface, ReportsFailureReason
 
             return $response->successful() ?: $this->failWithResponse('Discord', $response);
         } catch (\Exception $e) {
-            \Log::error('Discord notification failed: '.$e->getMessage());
+            $message = $this->redact($e->getMessage(), $webhookUrl);
 
-            return $this->failWith('Discord request failed: '.$e->getMessage());
+            \Log::error('Discord notification failed: '.$message);
+
+            return $this->failWith('Discord request failed: '.$message);
         }
     }
 

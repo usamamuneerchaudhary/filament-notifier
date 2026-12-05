@@ -2,7 +2,9 @@
 
 namespace Usamamuneerchaudhary\Notifier\Tests\Feature;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
 use Usamamuneerchaudhary\Notifier\Facades\Notifier;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
@@ -33,6 +35,42 @@ class DriverFailureReasonTest extends UserTestCase
         Notifier::sendNow($this->makeUser(), 'deploy');
 
         $this->assertSame('Slack returned HTTP 404. channel_not_found', Notification::firstOrFail()->error);
+    }
+
+    public function test_a_connection_error_never_stores_or_logs_the_webhook_url(): void
+    {
+        $webhookUrl = 'https://hooks.slack.test/services/T000/B000/secret-token';
+
+        Http::fake(['hooks.slack.test/*' => function () use ($webhookUrl): never {
+            throw new ConnectionException("cURL error 28: Operation timed out after 3001 milliseconds for {$webhookUrl}");
+        }]);
+        Log::spy();
+
+        $this->makeChannel('slack', ['webhook_url' => $webhookUrl]);
+        $this->makeTemplate($this->makeEvent('deploy', ['channels' => ['slack']]));
+
+        Notifier::sendNow($this->makeUser(), 'deploy');
+
+        $error = Notification::firstOrFail()->error;
+        $this->assertStringNotContainsString('secret-token', $error);
+        $this->assertStringContainsString('for [webhook URL]', $error);
+        Log::shouldNotHaveReceived('error', [\Mockery::on(fn (string $message): bool => str_contains($message, 'secret-token'))]);
+    }
+
+    public function test_a_discord_connection_error_never_stores_the_webhook_url(): void
+    {
+        $webhookUrl = 'https://discord.test/api/webhooks/123/secret-token';
+
+        Http::fake(['discord.test/*' => function () use ($webhookUrl): never {
+            throw new ConnectionException("cURL error 6: Could not resolve host for {$webhookUrl}");
+        }]);
+
+        $this->makeChannel('discord', ['webhook_url' => $webhookUrl]);
+        $this->makeTemplate($this->makeEvent('deploy', ['channels' => ['discord']]));
+
+        Notifier::sendNow($this->makeUser(), 'deploy');
+
+        $this->assertStringNotContainsString('secret-token', Notification::firstOrFail()->error);
     }
 
     public function test_a_custom_driver_without_a_reason_keeps_the_generic_message(): void

@@ -12,6 +12,8 @@ class SlackDriver implements ChannelDriverInterface, ReportsFailureReason
 
     public function send(Notification $notification): bool
     {
+        $webhookUrl = null;
+
         try {
             $channel = NotificationChannel::where('type', 'slack')->first();
 
@@ -19,7 +21,9 @@ class SlackDriver implements ChannelDriverInterface, ReportsFailureReason
                 return $this->failWith('The Slack channel has no webhook_url.');
             }
 
-            $response = Http::connectTimeout(3)->timeout(10)->post($channel->settings['webhook_url'], [
+            $webhookUrl = (string) $channel->settings['webhook_url'];
+
+            $response = Http::connectTimeout(3)->timeout(10)->post($webhookUrl, [
                 'text' => $notification->subject,
                 'blocks' => [
                     [
@@ -34,9 +38,11 @@ class SlackDriver implements ChannelDriverInterface, ReportsFailureReason
 
             return $response->successful() ?: $this->failWithResponse('Slack', $response);
         } catch (\Exception $e) {
-            \Log::error('Slack notification failed: '.$e->getMessage());
+            $message = $this->redact($e->getMessage(), $webhookUrl);
 
-            return $this->failWith('Slack request failed: '.$e->getMessage());
+            \Log::error('Slack notification failed: '.$message);
+
+            return $this->failWith('Slack request failed: '.$message);
         }
     }
 

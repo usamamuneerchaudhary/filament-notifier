@@ -23,6 +23,14 @@ trait RecordsFailureReason
         return false;
     }
 
+    /**
+     * Replace a secret, such as a webhook URL whose path is its token, before a message is stored or logged.
+     */
+    protected function redact(string $message, ?string $secret): string
+    {
+        return $secret !== null && $secret !== '' ? str_replace($secret, '[webhook URL]', $message) : $message;
+    }
+
     protected function failWithResponse(string $provider, Response $response): bool
     {
         $detail = $response->json('message') ?? $response->json('error.message') ?? null;
