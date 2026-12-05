@@ -120,7 +120,7 @@ class DriverFailureReasonTest extends UserTestCase
 
             public function send(Notification $notification): bool
             {
-                return ++static::$sends === 1 ? $this->failWith('The pager service is down.') : false;
+                return ++self::$sends === 1 ? $this->failWith('The pager service is down.') : false;
             }
 
             public function validateSettings(array $settings): bool
