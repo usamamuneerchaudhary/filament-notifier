@@ -1,5 +1,23 @@
 # Upgrade Guide
 
+## 2.2 to 2.3
+
+2.3 has no migrations and no breaking API changes:
+
+```bash
+composer require usamamuneerchaudhary/filament-notifier:^2.3
+```
+
+- **Old error messages may contain webhook URLs.** Before 2.3, a Slack or Discord connection error stored the full webhook URL in `notifier_notifications.error`. If that matters to you, clear those values or rotate the webhooks:
+
+  ```sql
+  UPDATE notifier_notifications SET error = 'Webhook request failed.'
+  WHERE error LIKE '%hooks.slack.com%' OR error LIKE '%discord.com/api/webhooks%';
+  ```
+
+- **Driver instances are cloned per send.** If you registered a driver as an instance and relied on it keeping state between sends, register a class name or a closure that returns a shared service instead.
+- **Model events.** If you listen for Eloquent `updated` events on `Notification` to see the move to `sending`, listen for `NotificationStatusUpdated` instead.
+
 ## 2.0 to 2.1
 
 2.1 has no migrations and no breaking API changes. Update the package:

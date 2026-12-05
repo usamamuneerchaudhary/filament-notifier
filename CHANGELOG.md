@@ -2,13 +2,26 @@
 
 All notable changes to this package are documented in this file.
 
-## [2.2] - 2023-10-11
+## [2.3] - Unreleased
+
+### Fixed
+
+- A notification cancelled while a worker was already handling it could still be sent and end up marked as sent. The worker now only moves a notification to `sending` while it is still pending, so a cancel that lands first always wins.
+- Slack and Discord connection errors stored the full webhook URL, which contains the webhook's secret token, in the notification's `error` column and in the log. The URL is now replaced with `[webhook URL]`.
+- Plain-text error responses, such as Slack's `channel_not_found`, were recorded as just "Slack returned HTTP 404." The response text is now kept (up to 200 characters).
+
+### Changed
+
+- A driver registered as an instance (`Notifier::extend('pager', new PagerDriver)`) is cloned for each send, so state such as a failure reason no longer carries over to the next send. Class names and closures were already resolved for every send.
+- The move to `sending` is now a conditional query rather than an Eloquent update, so Eloquent `updating`/`updated` events on `Notification` no longer fire for it. `NotificationStatusUpdated` is still dispatched.
+
+## [2.2] - 2026-11-29
 
 ### Fixed
 
 - Sending to many users no longer writes the same log line once per recipient. "Channel X is not available, active or enabled for the user", "event is inactive", "blocked due to rate limit", "rate limit exceeded" and the missing event and template warnings are now logged once per 5 minutes, and the next line logged says how many were suppressed. A large send used to flood your logs and log-billed services such as Nightwatch. Change the window with `logging.throttle` (`NOTIFIER_LOG_THROTTLE`), or set it to `0` to log every occurrence. Delivery errors are still logged every time.
 
-## [2.1]
+## [2.1] - 2026-11-29
 
 ### Added
 
