@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented in this file.
 
-## [2.3] - Unreleased
+## [2.3] - 2026-12-05
 
 ### Fixed
 
