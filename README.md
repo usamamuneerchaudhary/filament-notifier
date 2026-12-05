@@ -350,7 +350,7 @@ use Usamamuneerchaudhary\Notifier\Facades\Notifier;
 Notifier::extend('telegram', TelegramDriver::class, 'Telegram');
 ```
 
-Then create a **Telegram** channel in Notifier → Channels (the type appears in the list) and add `telegram` to an event's channels. A class name is resolved from the container on every send. A closure works too, and registering a built-in type such as `sms` replaces the package's driver.
+Then create a **Telegram** channel in Notifier → Channels (the type appears in the list) and add `telegram` to an event's channels. A class name is resolved from the container on every send, and an instance you pass is cloned for each send, so no state carries over between sends. A closure works too, and registering a built-in type such as `sms` replaces the package's driver.
 
 ### User Preferences API
 

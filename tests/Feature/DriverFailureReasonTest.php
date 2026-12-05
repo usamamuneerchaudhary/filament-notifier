@@ -9,6 +9,8 @@ use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
 use Usamamuneerchaudhary\Notifier\Facades\Notifier;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ChannelDriverInterface;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\RecordsFailureReason;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ReportsFailureReason;
 use Usamamuneerchaudhary\Notifier\Tests\UserTestCase;
 
 class DriverFailureReasonTest extends UserTestCase
@@ -106,5 +108,39 @@ class DriverFailureReasonTest extends UserTestCase
         Notifier::sendNow($this->makeUser(), 'incident');
 
         $this->assertSame('Driver failed to send notification', Notification::firstOrFail()->error);
+    }
+
+    public function test_a_shared_driver_instance_does_not_report_the_previous_sends_reason(): void
+    {
+        $driver = new class implements ChannelDriverInterface, ReportsFailureReason
+        {
+            use RecordsFailureReason;
+
+            public static int $sends = 0;
+
+            public function send(Notification $notification): bool
+            {
+                return ++static::$sends === 1 ? $this->failWith('The pager service is down.') : false;
+            }
+
+            public function validateSettings(array $settings): bool
+            {
+                return true;
+            }
+        };
+        $driver::$sends = 0;
+
+        Notifier::extend('pager', $driver);
+
+        $this->makeChannel('pager');
+        $this->makeTemplate($this->makeEvent('incident', ['channels' => ['pager']]));
+
+        Notifier::sendNow($this->makeUser(), 'incident');
+        Notifier::sendNow($this->makeUser(), 'incident');
+
+        $this->assertSame(
+            ['The pager service is down.', 'Driver failed to send notification'],
+            Notification::orderBy('id')->pluck('error')->all(),
+        );
     }
 }

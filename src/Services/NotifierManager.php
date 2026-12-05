@@ -53,11 +53,16 @@ class NotifierManager
 
     /**
      * The registered driver for a channel type, or null when none was registered (or it is not a driver).
-     * Class names and closures are resolved on every call, so each send gets a fresh driver.
+     * Every send gets its own driver: class names and closures are resolved again and registered
+     * instances are cloned, so state such as a failure reason never carries over to the next send.
      */
     public function resolveDriver(string $type): ?ChannelDriverInterface
     {
         $handler = $this->channels[$type] ?? null;
+
+        if ($handler instanceof ChannelDriverInterface) {
+            return clone $handler;
+        }
 
         if ($handler instanceof Closure) {
             $handler = $handler(app());
