@@ -39,6 +39,18 @@ class DriverFailureReasonTest extends UserTestCase
         $this->assertSame('Slack returned HTTP 404. channel_not_found', Notification::firstOrFail()->error);
     }
 
+    public function test_an_html_error_page_is_recorded_as_plain_text(): void
+    {
+        Http::fake(['hooks.slack.test/*' => Http::response("<html><head><title>502</title></head><body>\n<h1>502 Bad Gateway</h1>\n</body></html>", 502, ['Content-Type' => 'text/html'])]);
+
+        $this->makeChannel('slack', ['webhook_url' => 'https://hooks.slack.test/abc']);
+        $this->makeTemplate($this->makeEvent('deploy', ['channels' => ['slack']]));
+
+        Notifier::sendNow($this->makeUser(), 'deploy');
+
+        $this->assertSame('Slack returned HTTP 502. 502 502 Bad Gateway', Notification::firstOrFail()->error);
+    }
+
     public function test_a_json_provider_error_is_recorded(): void
     {
         Http::fake(['discord.test/*' => Http::response(['message' => 'Unknown Webhook', 'code' => 10015], 404)]);

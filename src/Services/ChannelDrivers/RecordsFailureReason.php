@@ -33,15 +33,16 @@ trait RecordsFailureReason
     }
 
     /**
-     * Record a provider's error response. JSON bodies give their message; plain-text bodies,
-     * such as Slack's "channel_not_found", are kept as they are (up to 200 characters).
+     * Record a provider's error response. JSON bodies give their message; other bodies,
+     * such as Slack's "channel_not_found" or a proxy's HTML error page, are kept as
+     * plain text with tags and extra whitespace removed (up to 200 characters).
      */
     protected function failWithResponse(string $provider, Response $response): bool
     {
         $detail = $response->json('message') ?? $response->json('error.message') ?? null;
 
         if (! is_string($detail) && $response->json() === null) {
-            $detail = Str::limit(trim($response->body()), 200, '');
+            $detail = Str::limit(Str::squish(strip_tags($response->body())), 200, '');
         }
 
         return $this->failWith(trim("{$provider} returned HTTP {$response->status()}. ".(is_string($detail) ? $detail : '')));
