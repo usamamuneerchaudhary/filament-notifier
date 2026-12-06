@@ -1,5 +1,15 @@
 # Upgrade Guide
 
+## 2.3 to 2.4
+
+2.4 has no migrations and no breaking API changes:
+
+```bash
+composer require usamamuneerchaudhary/filament-notifier:^2.4
+```
+
+Laravel 11 stopped receiving security fixes in March 2026. 2.x still allows it, but it is no longer tested in CI. Plan to move to Laravel 12 or 13; a future 3.0 will drop Laravel 11.
+
 ## 2.2 to 2.3
 
 2.3 has no migrations and no breaking API changes:

@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented in this file.
 
+## [2.4] - Unreleased
+
+### Fixed
+
+- A provider error returned as an HTML page, such as a proxy's 502, was stored as raw markup on the notification. Tags and extra whitespace are now removed before it is saved.
+
+### Changed
+
+- The Composer download no longer includes tests, CI config or screenshots. It is about 330 KB instead of about 2.3 MB.
+
 ## [2.3] - 2026-12-05
 
 ### Fixed
