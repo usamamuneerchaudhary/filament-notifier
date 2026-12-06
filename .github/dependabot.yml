@@ -1,0 +1,11 @@
+# GitHub Actions are pinned to commit SHAs in slipway.php. When Dependabot
+# opens a PR, copy the new SHA into slipway.php and run
+# `composer slipway:compile` in the same PR, or the Slipway guard job fails.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
