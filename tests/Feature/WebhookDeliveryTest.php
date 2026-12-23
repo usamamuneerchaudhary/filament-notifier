@@ -128,6 +128,43 @@ class WebhookDeliveryTest extends UserTestCase
         $this->assertSame(NotificationStatus::Delivered->value, $notification->fresh()->status);
     }
 
+    public function test_it_rejects_a_mailgun_webhook_signed_more_than_a_day_ago(): void
+    {
+        config(['notifier.webhooks.mailgun.signing_key' => 'secret']);
+
+        $notification = $this->notification('mailgun-message-3');
+        $timestamp = (string) now()->subHours(25)->getTimestamp();
+
+        $this->postJson('/notifier/webhooks/mailgun', [
+            'signature' => [
+                'timestamp' => $timestamp,
+                'token' => 'old',
+                'signature' => hash_hmac('sha256', $timestamp.'old', 'secret'),
+            ],
+            'event-data' => [
+                'event' => 'complained',
+                'message' => ['headers' => ['message-id' => 'mailgun-message-3']],
+            ],
+        ])->assertForbidden();
+
+        $this->assertSame(NotificationStatus::Sent->value, $notification->fresh()->status);
+    }
+
+    public function test_it_accepts_a_mailgun_webhook_retried_after_hours(): void
+    {
+        config(['notifier.webhooks.mailgun.signing_key' => 'secret']);
+
+        $timestamp = (string) now()->subHours(9)->getTimestamp();
+
+        $this->postJson('/notifier/webhooks/mailgun', [
+            'signature' => [
+                'timestamp' => $timestamp,
+                'token' => 'retry',
+                'signature' => hash_hmac('sha256', $timestamp.'retry', 'secret'),
+            ],
+        ])->assertOk();
+    }
+
     private function notification(string $messageId, NotificationStatus $status = NotificationStatus::Sent): Notification
     {
         $user = $this->makeUser();

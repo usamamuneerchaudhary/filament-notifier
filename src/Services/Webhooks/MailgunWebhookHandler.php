@@ -8,6 +8,15 @@ use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
 
 class MailgunWebhookHandler implements WebhookHandler
 {
+    /**
+     * Mailgun retries a webhook for about 8 hours, so allow a day before a signature is too old.
+     */
+    protected const MAX_AGE_SECONDS = 86400;
+
+    /**
+     * Check the signature and its age. Mailgun signs only the timestamp and token, not the event,
+     * so an old signature could otherwise be reused with any event.
+     */
     public function verify(Request $request): bool
     {
         $key = (string) config('notifier.webhooks.mailgun.signing_key', '');
@@ -17,11 +26,16 @@ class MailgunWebhookHandler implements WebhookHandler
             return false;
         }
 
+        $signature = array_filter($signature, 'is_scalar');
         $timestamp = (string) ($signature['timestamp'] ?? '');
         $token = (string) ($signature['token'] ?? '');
         $provided = (string) ($signature['signature'] ?? '');
 
         if ($timestamp === '' || $token === '' || $provided === '') {
+            return false;
+        }
+
+        if (! ctype_digit($timestamp) || abs(now()->getTimestamp() - (int) $timestamp) > self::MAX_AGE_SECONDS) {
             return false;
         }
 
