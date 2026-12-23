@@ -71,10 +71,8 @@ class PreferenceService
             $preferences[$channel] = true;
         }
 
-        if (isset($event->settings['channels']) && is_array($event->settings['channels'])) {
-            foreach ($event->settings['channels'] as $channel) {
-                $preferences[$channel] = true;
-            }
+        foreach ($event->channelList() as $channel) {
+            $preferences[$channel] = true;
         }
 
         return $preferences;

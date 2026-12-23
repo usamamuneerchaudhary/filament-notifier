@@ -7,6 +7,7 @@ use Usamamuneerchaudhary\Notifier\Filament\Pages\EventChannelConfiguration;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\CreateNotificationEvent;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\EditNotificationEvent;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
+use Usamamuneerchaudhary\Notifier\Services\PreferenceService;
 use Usamamuneerchaudhary\Notifier\Tests\FilamentTestCase;
 
 class EventSettingsTest extends FilamentTestCase
@@ -99,5 +100,14 @@ class EventSettingsTest extends FilamentTestCase
         Livewire::test(EventChannelConfiguration::class)->call('save');
 
         $this->assertEqualsCanonicalizing(['email', 'sms'], $event->fresh()->settings['channels']);
+    }
+
+    public function test_preferences_default_to_comma_separated_channels(): void
+    {
+        $this->makeEvent('order.shipped', ['channels' => 'slack, sms']);
+
+        $preferences = app(PreferenceService::class)->getUserPreferences($this->makeUser(), 'order.shipped');
+
+        $this->assertSame(['email' => true, 'slack' => true, 'sms' => true], $preferences);
     }
 }

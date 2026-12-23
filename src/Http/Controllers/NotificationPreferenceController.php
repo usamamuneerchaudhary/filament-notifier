@@ -60,7 +60,7 @@ class NotificationPreferenceController extends Controller
                     'name' => $event->name,
                     'group' => $event->group,
                     'description' => $event->description,
-                    'default_channels' => $event->settings['channels'] ?? [],
+                    'default_channels' => $event->channelList(),
                 ];
             });
 
