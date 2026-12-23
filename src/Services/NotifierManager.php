@@ -14,6 +14,7 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 use Usamamuneerchaudhary\Notifier\Models\NotificationTemplate;
 use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\ChannelDriverInterface;
+use Usamamuneerchaudhary\Notifier\Services\ChannelDrivers\EmailDriver;
 
 class NotifierManager
 {
@@ -240,7 +241,7 @@ class NotifierManager
             }
 
             $data = $failed->data ?? [];
-            unset($data['tracking_token']);
+            unset($data['tracking_token'], $data[EmailDriver::FORMAT_KEY]);
 
             return $this->createNotification($user, $template, $fallbackChannel, $data, $failed->event_key, fallbackFor: $failed->id);
         } catch (\Throwable $e) {
@@ -377,6 +378,8 @@ class NotifierManager
 
         $renderedContent = app(TemplateRenderingService::class)->render($template, $dataWithUser, $channelType);
 
+        $format = $channelType === 'email' ? [EmailDriver::FORMAT_KEY => $renderedContent['format']] : [];
+
         $notification = Notification::create([
             'notification_template_id' => $template->id,
             'user_id' => $userId,
@@ -384,7 +387,7 @@ class NotifierManager
             'event_key' => $eventKey,
             'subject' => $renderedContent['subject'] ?? '',
             'content' => $renderedContent['content'] ?? '',
-            'data' => array_merge($data, ['tracking_token' => $trackingToken]),
+            'data' => array_merge($data, ['tracking_token' => $trackingToken], $format),
             'tracking_token' => $trackingToken,
             'scheduled_at' => $scheduledAt,
             'status' => NotificationStatus::Pending->value,

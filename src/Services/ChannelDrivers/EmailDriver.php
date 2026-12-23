@@ -6,14 +6,21 @@ use Illuminate\Mail\Message;
 use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\HtmlString;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Services\AnalyticsService;
+use Usamamuneerchaudhary\Notifier\Services\TemplateRenderingService;
 use Usamamuneerchaudhary\Notifier\Services\UnsubscribeService;
 
 class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference, ReportsFailureReason
 {
     use RecordsFailureReason;
+
+    /**
+     * Where the notification's data records whether its content was rendered as HTML or as plain text.
+     */
+    public const FORMAT_KEY = '_content_format';
 
     protected ?string $messageId = null;
 
@@ -35,20 +42,19 @@ class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference, 
             $fromAddress = $settings['from_address'] ?? config('mail.from.address', 'noreply@example.com');
             $fromName = $settings['from_name'] ?? config('mail.from.name', 'Notification');
 
-            // Inject tracking pixel if analytics is enabled
-            $content = $notification->content;
+            $content = (string) $notification->content;
+            $isHtml = $this->isHtml($notification);
+            $trackingPixel = '';
             $trackingToken = $notification->data['tracking_token'] ?? null;
 
             if ($trackingToken) {
                 $analyticsService = app(AnalyticsService::class);
                 if ($analyticsService->isOpenTrackingEnabled()) {
-                    $content .= $analyticsService->generateTrackingPixel($trackingToken);
+                    $trackingPixel = $analyticsService->generateTrackingPixel($trackingToken);
                 }
             }
 
             $unsubscribeUrl = app(UnsubscribeService::class)->urlFor($user, $notification->event_key);
-
-            $isHtml = strip_tags($content) !== $content;
 
             $configureMessage = function (Message $message) use ($notification, $user, $fromAddress, $fromName, $unsubscribeUrl) {
                 $message->to($user->email)
@@ -62,9 +68,14 @@ class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference, 
                 }
             };
 
-            $sentMessage = $isHtml
-                ? Mail::html($content, $configureMessage)
-                : Mail::raw($content, $configureMessage);
+            $sentMessage = match (true) {
+                $isHtml => Mail::html($content.$trackingPixel, $configureMessage),
+                $trackingPixel !== '' => Mail::send([
+                    'html' => new HtmlString(nl2br(e($content)).$trackingPixel),
+                    'raw' => $content,
+                ], [], $configureMessage),
+                default => Mail::raw($content, $configureMessage),
+            };
 
             $this->messageId = $sentMessage instanceof SentMessage
                 ? $this->normalizeMessageId($sentMessage->getMessageId())
@@ -86,6 +97,21 @@ class EmailDriver implements ChannelDriverInterface, ProvidesDeliveryReference, 
     public function validateSettings(array $settings): bool
     {
         return ! empty($settings['from_address'] ?? null);
+    }
+
+    /**
+     * Whether the content was rendered as HTML. Notifications without a recorded format, such as those
+     * queued before 2.4 or created by hand, are HTML when their content has tags.
+     */
+    protected function isHtml(Notification $notification): bool
+    {
+        $format = $notification->data[self::FORMAT_KEY] ?? null;
+
+        if ($format !== null) {
+            return $format === TemplateRenderingService::FORMAT_HTML;
+        }
+
+        return strip_tags((string) $notification->content) !== (string) $notification->content;
     }
 
     protected function normalizeMessageId(?string $messageId): ?string

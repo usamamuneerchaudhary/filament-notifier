@@ -9,8 +9,17 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationTemplate;
 
 class TemplateRenderingService
 {
+    public const FORMAT_HTML = 'html';
+
+    public const FORMAT_TEXT = 'text';
+
     /**
-     * Render a notification template with data
+     * Render a notification template with data.
+     *
+     * The format is html when the template itself, or a value it marks as trusted HTML, contains markup.
+     * Tags inside an ordinary value never change the format.
+     *
+     * @return array{subject: string, content: string, format: string}
      */
     public function render(NotificationTemplate $template, array $data, string $channelType = 'email'): array
     {
@@ -19,8 +28,10 @@ class TemplateRenderingService
 
         $allData = $this->prepareData($data);
 
+        $isHtml = $this->isHtml($this->replaceVariables($content, $this->trustedHtml($content, $allData), false));
+
         // Values are HTML-escaped only for HTML emails, so plain text channels keep apostrophes and ampersands intact.
-        $escapeValues = $channelType === 'email' && $this->isHtml($content);
+        $escapeValues = $channelType === 'email' && $isHtml;
 
         $subject = $this->replaceVariables($subject, $allData, false);
         $content = $this->replaceVariables($content, $allData, $escapeValues);
@@ -28,7 +39,7 @@ class TemplateRenderingService
         $this->logUnreplacedVariables($subject, $content, $allData, $template);
 
         // Apply analytics tracking if enabled and for email channel
-        if ($channelType === 'email' && isset($data['tracking_token'])) {
+        if ($channelType === 'email' && $isHtml && isset($data['tracking_token'])) {
             $analyticsService = app(AnalyticsService::class);
             if ($analyticsService->isClickTrackingEnabled()) {
                 $urlTrackingService = app(UrlTrackingService::class);
@@ -39,6 +50,7 @@ class TemplateRenderingService
         return [
             'subject' => $subject,
             'content' => $content,
+            'format' => $isHtml ? self::FORMAT_HTML : self::FORMAT_TEXT,
         ];
     }
 
@@ -98,6 +110,23 @@ class TemplateRenderingService
 
             return $escape && ! $isRaw ? e($value) : $value;
         }, $content);
+    }
+
+    /**
+     * The values a template inserts as HTML on purpose: Htmlable objects and `{{{ name }}}` variables.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function trustedHtml(string $content, array $data): array
+    {
+        preg_match_all('/\{\{\{\s*([a-zA-Z0-9_]+)\s*\}\}\}/', $content, $raw);
+
+        return array_filter(
+            $data,
+            fn (mixed $value, string|int $name): bool => $value instanceof Htmlable || in_array((string) $name, $raw[1], true),
+            ARRAY_FILTER_USE_BOTH
+        );
     }
 
     protected function isHtml(string $content): bool
