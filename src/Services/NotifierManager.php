@@ -428,6 +428,8 @@ class NotifierManager
             $delaySeconds !== null ? now()->addSeconds($delaySeconds)->getTimestamp() : null,
         );
 
+        $job->afterCommit();
+
         $queue = config('notifier.defaults.queue');
         if (is_string($queue) && $queue !== '') {
             $job->onQueue($queue);
