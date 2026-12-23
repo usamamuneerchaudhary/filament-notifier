@@ -10,6 +10,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
@@ -49,7 +50,7 @@ class EventChannelConfiguration extends Page implements HasForms
 
         foreach ($groupedEvents as $group => $groupEvents) {
             foreach ($groupEvents as $event) {
-                $eventChannels = $event->settings['channels'] ?? [];
+                $eventChannels = $event->channelList();
 
                 $channelData = [];
                 foreach ($activeChannels as $channel) {
@@ -61,6 +62,16 @@ class EventChannelConfiguration extends Page implements HasForms
         }
 
         $this->form->fill($formData);
+    }
+
+    /**
+     * Keep the checkbox state in the public $data property. Livewire cannot store it anywhere else.
+     */
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components($this->getFormSchema())
+            ->statePath('data');
     }
 
     protected function getFormSchema(): array
@@ -120,6 +131,9 @@ class EventChannelConfiguration extends Page implements HasForms
         return $sections;
     }
 
+    /**
+     * Save the ticked channels for each event. Channels that are switched off are not on the page, so they are kept.
+     */
     public function save(): void
     {
         $data = $this->form->getState();
@@ -141,7 +155,7 @@ class EventChannelConfiguration extends Page implements HasForms
                 continue;
             }
 
-            $enabledChannels = [];
+            $enabledChannels = array_values(array_diff($event->channelList(), $activeChannels));
             foreach ($channels as $channelType => $enabled) {
                 if ($enabled && in_array($channelType, $activeChannels)) {
                     $enabledChannels[] = $channelType;

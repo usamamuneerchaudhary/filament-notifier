@@ -3,6 +3,7 @@
 namespace Usamamuneerchaudhary\Notifier\Tests\Feature\Filament;
 
 use Livewire\Livewire;
+use Usamamuneerchaudhary\Notifier\Filament\Pages\EventChannelConfiguration;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\CreateNotificationEvent;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\EditNotificationEvent;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
@@ -46,5 +47,57 @@ class EventSettingsTest extends FilamentTestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame(['email', 'sms'], NotificationEvent::firstOrFail()->settings['channels']);
+    }
+
+    public function test_the_event_channels_page_reads_comma_separated_channels(): void
+    {
+        $this->makeChannel('email');
+        $this->makeChannel('sms');
+        $this->makeChannel('slack');
+        $event = $this->makeEvent('order.shipped', ['channels' => 'email, sms']);
+
+        Livewire::test(EventChannelConfiguration::class)
+            ->assertOk()
+            ->assertSet("data.event_{$event->id}.email", true)
+            ->assertSet("data.event_{$event->id}.sms", true)
+            ->assertSet("data.event_{$event->id}.slack", false)
+            ->call('save');
+
+        $this->assertSame(['email', 'sms'], $event->fresh()->settings['channels']);
+    }
+
+    public function test_the_event_channels_page_saves_a_ticked_channel(): void
+    {
+        $this->makeChannel('email');
+        $this->makeChannel('sms');
+        $event = $this->makeEvent('order.shipped', ['channels' => ['email'], 'template' => 'shipped']);
+
+        Livewire::test(EventChannelConfiguration::class)
+            ->set("data.event_{$event->id}.sms", true)
+            ->call('save');
+
+        $this->assertEqualsCanonicalizing(['email', 'sms'], $event->fresh()->settings['channels']);
+        $this->assertSame('shipped', $event->fresh()->settings['template']);
+    }
+
+    public function test_the_event_channels_page_keeps_the_channels_when_nothing_changed(): void
+    {
+        $this->makeChannel('email');
+        $event = $this->makeEvent('order.shipped', ['channels' => ['email']]);
+
+        Livewire::test(EventChannelConfiguration::class)->call('save');
+
+        $this->assertSame(['email'], $event->fresh()->settings['channels']);
+    }
+
+    public function test_the_event_channels_page_keeps_a_channel_that_is_switched_off(): void
+    {
+        $this->makeChannel('email');
+        $this->makeChannel('sms', active: false);
+        $event = $this->makeEvent('order.shipped', ['channels' => ['email', 'sms']]);
+
+        Livewire::test(EventChannelConfiguration::class)->call('save');
+
+        $this->assertEqualsCanonicalizing(['email', 'sms'], $event->fresh()->settings['channels']);
     }
 }
