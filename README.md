@@ -83,6 +83,17 @@ After registration, you'll have access to:
 - **Notification Preferences** - Let panel users manage their own channels (hide with `->preferencesPage(false)`)
 - **Notification Resources** - Manage channels, events, templates, and notifications
 
+### Limit who can manage notifications
+
+By default every user of the panel can open these pages, including channel credentials and the content of sent notifications. Limit them with `authorize()`:
+
+```php
+FilamentNotifierPlugin::make()
+    ->authorize(fn (User $user): bool => $user->is_admin)
+```
+
+It applies to the dashboard, settings, event channels, channels, events, templates and notifications. The Notification Preferences page stays open, because each user only sees their own choices there. Model policies still apply on top.
+
 ### In-app (Filament bell) channel
 
 The `in_app` driver writes to Laravel's `notifications` table via `Filament\Notifications\Notification::sendToDatabase()`. Before using it:
@@ -266,7 +277,7 @@ Emails include a signed `{{unsubscribe_url}}` and `List-Unsubscribe` / `List-Uns
 
 ### Delivery webhooks
 
-`POST /notifier/webhooks/{mailgun|postmark|ses|twilio}` updates `delivered`, `bounced` and `complained`. Each provider verifies its own signature. Configure keys in `config/notifier.php` under `webhooks`. Failed notifications can be retried from the notifications table (row action or **Retry failed** bulk action). Configure per-event fallbacks as `fallbacks => ['email' => 'sms']`.
+`POST /notifier/webhooks/{mailgun|postmark|ses|twilio}` updates `delivered`, `bounced` and `complained`. Each provider verifies its own signature. Configure keys in `config/notifier.php` under `webhooks`. Amazon SES also needs the SNS topics to accept, because any AWS account can sign an SNS message: set `NOTIFIER_SES_TOPIC_ARNS` (comma separated) or `webhooks.ses.topic_arns`. Failed notifications can be retried from the notifications table (row action or **Retry failed** bulk action). Configure per-event fallbacks as `fallbacks => ['email' => 'sms']`.
 
 ### Continuous integration
 

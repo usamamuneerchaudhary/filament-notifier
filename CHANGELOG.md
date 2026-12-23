@@ -2,15 +2,36 @@
 
 All notable changes to this package are documented in this file.
 
-## [2.4] - Unreleased
+## [2.4] - 2026-12-24
+
+Read [UPGRADE.md](UPGRADE.md) before updating if you use Amazon SES webhooks: they now need `topic_arns`.
+
+### Security
+
+- A plain-text email template was sent as HTML when open tracking was on, without escaping its values. A user could put a link or other markup in, for example, their name, and it reached the recipient as a working link signed by your app. Plain-text templates now go out as text plus an escaped HTML part.
+- Amazon SES webhooks accepted messages from any AWS account when `notifier.webhooks.ses.topic_arns` was empty, which was the default. An empty list now rejects every SES webhook. The signing certificate is only downloaded from the exact address SNS uses, only for an allowed topic, and at most 10 times a minute.
+- `FilamentNotifierPlugin::make()->authorize(...)` limits the dashboard, settings, channels, events, templates and notifications to some panel users. Without it, every user of the panel can open them, as before.
+- An SMS connection error stored the full `api_url`, including any token in it, in the notification's `error` column and in the log. The URL is now replaced with `[SMS API URL]`.
+- An unsigned click-tracking link was followed when its URL was only the beginning of a URL in the notification, which can be a different host. The whole URL has to match now.
+- Mailgun webhooks signed more than a day ago are rejected.
+- Requests with an unknown tracking token no longer scan the notifications table.
 
 ### Fixed
 
-- A provider error returned as an HTML page, such as a proxy's 502, was stored as raw markup on the notification. Tags and extra whitespace are now removed before it is saved.
+- Unsubscribing from an event registered only in code showed "You have been unsubscribed", but the emails kept coming. The event now gets a record on Notifier → Events when somebody unsubscribes, so the choice can be stored.
+- The Event Channels page could not save a ticked channel, and saving it unchanged removed the channels of every event. It also failed to open when an event had comma separated channels.
+- Editing an event removed all of its settings when its channels were stored as a list.
+- The Settings page saved without validating. A blank or invalid rate limit became 0 and stopped every notification. Invalid values are now rejected, and a blank limit stored earlier uses the config value.
+- Plain-text emails lost their line breaks when open tracking was on.
+- Notifications sent inside a database transaction could be picked up by a worker before the commit and stay pending forever. They are now queued after the commit, and not at all when the transaction is rolled back.
+- A failed download of the SNS signing certificate was cached for a day, so SES webhooks were rejected until it expired.
+- A provider error returned as an HTML page, such as a proxy's 502, was stored as raw markup on the notification. Tags, CSS, scripts and extra whitespace are now removed before it is saved.
 
 ### Changed
 
-- The Composer download no longer includes tests, CI config or screenshots. It is about 330 KB instead of about 2.3 MB.
+- On the Settings page, the email From Address and From Name may be empty (your mail config is used), and the global rate limits and data retention have a minimum of 1.
+- `NOTIFIER_SES_TOPIC_ARNS` sets the allowed SNS topics, comma separated.
+- The Composer download no longer includes tests, CI config or screenshots. It is about 350 KB instead of about 2.3 MB.
 
 ## [2.3] - 2026-12-05
 

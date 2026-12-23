@@ -8,6 +8,32 @@
 composer require usamamuneerchaudhary/filament-notifier:^2.4
 ```
 
+Some behaviour changed:
+
+- **Amazon SES webhooks need an allowed topic.** If you use them, set your SNS topic ARN before you deploy. Without it, every SES webhook is rejected with a 403 and a warning is logged.
+
+  ```env
+  NOTIFIER_SES_TOPIC_ARNS=arn:aws:sns:us-east-1:123456789012:ses-events
+  ```
+
+  If you published `config/notifier.php`, it does not read this variable yet. Set `webhooks.ses.topic_arns` in the file instead.
+
+- **Decide who may manage notifications.** Every user of the panel can open the Notifier pages, including channel credentials and sent messages. If your panel is not only for admins, limit them:
+
+  ```php
+  FilamentNotifierPlugin::make()->authorize(fn ($user) => $user->is_admin)
+  ```
+
+- **Check your events' channels.** Saving the Event Channels page used to remove the channels of every event, which then went out by email only. Open Notifier → Event Channels once and tick what is missing.
+- **Plain-text email templates** are sent as text with an escaped HTML copy when open tracking is on. HTML in an ordinary `{{variable}}` shows up as text. Use an HTML template or `{{{variable}}}` for HTML you trust. Emails queued before the update are sent as they were rendered.
+- **Notifications sent inside a transaction** are queued after it commits.
+- **Old SMS errors may contain your API URL.** If its address includes a token, clear those values and rotate the token:
+
+  ```sql
+  UPDATE notifier_notifications SET error = 'SMS request failed.'
+  WHERE error LIKE 'SMS request failed:%';
+  ```
+
 Laravel 11 stopped receiving security fixes in March 2026. 2.x still allows it, but it is no longer tested in CI. Plan to move to Laravel 12 or 13; a future 3.0 will drop Laravel 11.
 
 ## 2.2 to 2.3
