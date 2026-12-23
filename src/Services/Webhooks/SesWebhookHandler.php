@@ -2,17 +2,29 @@
 
 namespace Usamamuneerchaudhary\Notifier\Services\Webhooks;
 
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
+use OpenSSLAsymmetricKey;
 use Usamamuneerchaudhary\Notifier\Enums\NotificationStatus;
+use Usamamuneerchaudhary\Notifier\Services\ThrottledLogger;
 
 /**
  * Amazon SES events delivered through an SNS HTTP(S) subscription.
+ *
+ * Any AWS account can sign a valid SNS message, so only topics in `webhooks.ses.topic_arns` are accepted.
  */
 class SesWebhookHandler implements WebhookHandler
 {
+    protected const MAX_CERTIFICATE_DOWNLOADS_PER_MINUTE = 10;
+
+    /**
+     * Check the topic, the certificate URL and the signature, in that order, so nothing is downloaded
+     * for a topic that is not allowed.
+     */
     public function verify(Request $request): bool
     {
         $message = $this->payload($request);
@@ -33,14 +45,8 @@ class SesWebhookHandler implements WebhookHandler
             return false;
         }
 
-        $certificate = Cache::remember(
-            'notifier:sns_certificate:'.md5($certificateUrl),
-            now()->addDay(),
-            fn (): string => (string) Http::connectTimeout(3)->timeout(10)->get($certificateUrl)->body()
-        );
-
-        $publicKey = openssl_pkey_get_public($certificate);
-        if ($publicKey === false) {
+        $publicKey = $this->publicKey($certificateUrl);
+        if ($publicKey === null) {
             return false;
         }
 
@@ -59,7 +65,7 @@ class SesWebhookHandler implements WebhookHandler
 
         $subscribeUrl = (string) ($message['SubscribeURL'] ?? '');
 
-        if ($this->isTrustedCertificateUrl($subscribeUrl)) {
+        if ($this->isSnsUrl($subscribeUrl)) {
             Http::connectTimeout(3)->timeout(10)->get($subscribeUrl);
         }
 
@@ -106,34 +112,86 @@ class SesWebhookHandler implements WebhookHandler
 
     /**
      * SNS posts JSON with a text/plain content type, so decode the raw body.
+     * Every SNS field is a string; anything else is dropped.
      *
-     * @return array<string, mixed>|null
+     * @return array<string, string>|null
      */
     protected function payload(Request $request): ?array
     {
         $decoded = json_decode($request->getContent(), true);
 
-        return is_array($decoded) ? $decoded : null;
+        return is_array($decoded) ? array_filter($decoded, 'is_string') : null;
     }
 
     /**
-     * @param  array<string, mixed>  $message
+     * The certificate's public key, or null when it is not a certificate. A valid certificate is cached for a day.
+     * Throws on a server error, so SNS retries the webhook, and stops with a 429 after too many downloads.
+     *
+     * @throws RequestException
+     */
+    protected function publicKey(string $certificateUrl): ?OpenSSLAsymmetricKey
+    {
+        $cacheKey = 'notifier:sns_certificate:'.md5($certificateUrl);
+        $cached = Cache::get($cacheKey);
+        $publicKey = is_string($cached) ? openssl_pkey_get_public($cached) : false;
+
+        if ($publicKey !== false) {
+            return $publicKey;
+        }
+
+        abort_unless(RateLimiter::attempt('notifier:sns_certificate_downloads', self::MAX_CERTIFICATE_DOWNLOADS_PER_MINUTE, fn (): bool => true), 429);
+
+        $response = Http::connectTimeout(3)->timeout(10)->withoutRedirecting()->get($certificateUrl)->throwIfServerError();
+        $publicKey = $response->successful() ? openssl_pkey_get_public($response->body()) : false;
+
+        if ($publicKey === false) {
+            return null;
+        }
+
+        Cache::put($cacheKey, $response->body(), now()->addDay());
+
+        return $publicKey;
+    }
+
+    /**
+     * Whether the message comes from a topic in the allow list. An empty list rejects everything.
+     *
+     * @param  array<string, string>  $message
      */
     protected function isTopicAllowed(array $message): bool
     {
-        $allowed = (array) config('notifier.webhooks.ses.topic_arns', []);
+        $allowed = array_filter((array) config('notifier.webhooks.ses.topic_arns', []));
 
-        return $allowed === [] || in_array($message['TopicArn'] ?? null, $allowed, true);
+        if ($allowed === []) {
+            ThrottledLogger::log('warning', 'ses-topics-missing', 'Rejected an SES webhook because notifier.webhooks.ses.topic_arns is empty. Add your SNS topic ARN to accept it.');
+
+            return false;
+        }
+
+        return in_array($message['TopicArn'] ?? null, $allowed, true);
     }
 
+    /**
+     * Whether the URL is where SNS publishes its signing certificates.
+     */
     protected function isTrustedCertificateUrl(string $url): bool
+    {
+        return $this->isSnsUrl($url)
+            && parse_url($url, PHP_URL_QUERY) === null
+            && preg_match('~^/SimpleNotificationService-[0-9a-f]+\.pem$~D', (string) parse_url($url, PHP_URL_PATH)) === 1;
+    }
+
+    /**
+     * Whether the URL is on a regional SNS endpoint. The region is matched strictly because
+     * hosts such as sns.s3.amazonaws.com belong to other AWS services.
+     */
+    protected function isSnsUrl(string $url): bool
     {
         $parts = parse_url($url);
 
         return is_array($parts)
             && ($parts['scheme'] ?? null) === 'https'
-            && isset($parts['host'])
-            && preg_match('/^sns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$/i', $parts['host']) === 1;
+            && preg_match('/^sns\.[a-z]{2,4}(-[a-z]+)+-\d{1,2}\.amazonaws\.com(\.cn)?$/iD', $parts['host'] ?? '') === 1;
     }
 
     /**

@@ -138,8 +138,8 @@ return [
             'password' => env('NOTIFIER_POSTMARK_WEBHOOK_PASSWORD'),
         ],
         'ses' => [
-            // Optional allow list of SNS topic ARNs.
-            'topic_arns' => [],
+            // Required for SES: the SNS topic ARNs to accept (comma separated in .env). Empty rejects every SES webhook.
+            'topic_arns' => array_values(array_filter(array_map('trim', explode(',', (string) env('NOTIFIER_SES_TOPIC_ARNS', ''))))),
         ],
         'twilio' => [
             // Falls back to the SMS channel's twilio_auth_token setting.
