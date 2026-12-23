@@ -68,6 +68,11 @@
         "usamamuneerchaudhary/laravel-slipway": "^1.12"
     },
     "config": {
+        "audit": {
+            "ignore": {
+                "PKSA-fzw3-cjhk-3239": "TODO: remove once filament/actions allows openspout ^5.16.1. Only the ODS and XLSX readers are affected, and Filament only writes files."
+            }
+        },
         "sort-packages": true
     },
     "minimum-stability": "stable",
