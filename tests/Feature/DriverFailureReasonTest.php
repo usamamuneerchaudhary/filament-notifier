@@ -156,6 +156,18 @@ class DriverFailureReasonTest extends UserTestCase
         );
     }
 
+    public function test_an_html_error_page_is_recorded_without_its_css_and_scripts(): void
+    {
+        Http::fake(['hooks.slack.test/*' => Http::response('<html><head><style>body{margin:0}</style><script>var a = 1;</script></head><body><h1>Bad gateway</h1><p>Try later</p></body></html>', 502)]);
+
+        $this->makeChannel('slack', ['webhook_url' => 'https://hooks.slack.test/abc']);
+        $this->makeTemplate($this->makeEvent('deploy', ['channels' => ['slack']]));
+
+        Notifier::sendNow($this->makeUser(), 'deploy');
+
+        $this->assertSame('Slack returned HTTP 502. Bad gateway Try later', Notification::firstOrFail()->error);
+    }
+
     public function test_the_sms_api_url_is_kept_out_of_errors_and_logs(): void
     {
         Log::spy();
