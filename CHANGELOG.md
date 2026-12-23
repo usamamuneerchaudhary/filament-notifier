@@ -25,6 +25,7 @@ Read [UPGRADE.md](UPGRADE.md) before updating if you use Amazon SES webhooks: th
 - Plain-text emails lost their line breaks when open tracking was on.
 - Notifications sent inside a database transaction could be picked up by a worker before the commit and stay pending forever. They are now queued after the commit, and not at all when the transaction is rolled back.
 - A failed download of the SNS signing certificate was cached for a day, so SES webhooks were rejected until it expired.
+- The Save button on the Settings and Event Channels pages touched the form above it.
 - A provider error returned as an HTML page, such as a proxy's 502, was stored as raw markup on the notification. Tags, CSS, scripts and extra whitespace are now removed before it is saved.
 
 ### Changed
