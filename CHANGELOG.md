@@ -8,7 +8,7 @@ Read [UPGRADE.md](UPGRADE.md) before updating if you use Amazon SES webhooks: th
 
 ### Security
 
-- A plain-text email template was sent as HTML when open tracking was on, without escaping its values. A user could put a link or other markup in, for example, their name, and it reached the recipient as a working link signed by your app. Plain-text templates now go out as text plus an escaped HTML part.
+- Values in a plain-text email template were not escaped, although the email was sent as HTML when open tracking was on or when a value contained a tag. A user could put a link or other markup in, for example, their name, and it reached the recipient as a working link, signed by your app when click tracking was on. This affects every earlier version. Plain-text templates now go out as text plus an escaped HTML part.
 - Amazon SES webhooks accepted messages from any AWS account when `notifier.webhooks.ses.topic_arns` was empty, which was the default. An empty list now rejects every SES webhook. The signing certificate is only downloaded from the exact address SNS uses, only for an allowed topic, and at most 10 times a minute.
 - `FilamentNotifierPlugin::make()->authorize(...)` limits the dashboard, settings, channels, events, templates and notifications to some panel users. Without it, every user of the panel can open them, as before.
 - An SMS connection error stored the full `api_url`, including any token in it, in the notification's `error` column and in the log. The URL is now replaced with `[SMS API URL]`.
