@@ -10,12 +10,13 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 
 class EventChannelConfiguration extends Page implements HasForms
 {
-    use InteractsWithForms;
+    use AuthorizesNotifierAccess, InteractsWithForms;
 
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-cog-6-tooth';
 

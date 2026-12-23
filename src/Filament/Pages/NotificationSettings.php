@@ -14,13 +14,14 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Filament\Widgets\NotificationStatsOverview;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationSetting;
 
 class NotificationSettings extends Page
 {
-    use InteractsWithForms;
+    use AuthorizesNotifierAccess, InteractsWithForms;
 
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-cog-6-tooth';
 

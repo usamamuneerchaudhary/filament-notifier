@@ -5,6 +5,7 @@ namespace Usamamuneerchaudhary\Notifier\Filament\Resources;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\CreateNotificationEvent;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\EditNotificationEvent;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\ListNotificationEvents;
@@ -14,6 +15,8 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 
 class NotificationEventResource extends Resource
 {
+    use AuthorizesNotifierAccess;
+
     protected static ?string $model = NotificationEvent::class;
 
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-bell-alert';

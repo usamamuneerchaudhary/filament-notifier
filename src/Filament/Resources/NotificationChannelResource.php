@@ -5,6 +5,7 @@ namespace Usamamuneerchaudhary\Notifier\Filament\Resources;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationChannelResource\Pages\CreateNotificationChannel;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationChannelResource\Pages\EditNotificationChannel;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationChannelResource\Pages\ListNotificationChannels;
@@ -14,6 +15,8 @@ use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 
 class NotificationChannelResource extends Resource
 {
+    use AuthorizesNotifierAccess;
+
     protected static ?string $model = NotificationChannel::class;
 
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-envelope';

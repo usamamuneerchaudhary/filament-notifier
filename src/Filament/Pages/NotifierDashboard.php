@@ -6,6 +6,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
+use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Filament\Widgets\NotificationAnalyticsChart;
 use Usamamuneerchaudhary\Notifier\Filament\Widgets\NotificationChannelPerformance;
 use Usamamuneerchaudhary\Notifier\Filament\Widgets\NotificationEngagementStats;
@@ -15,6 +16,8 @@ use Usamamuneerchaudhary\Notifier\Filament\Widgets\RateLimitingStatusWidget;
 
 class NotifierDashboard extends Page
 {
+    use AuthorizesNotifierAccess;
+
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-chart-bar';
 
     protected static string|null|\UnitEnum $navigationGroup = 'Notifier';

@@ -5,6 +5,7 @@ namespace Usamamuneerchaudhary\Notifier\Filament\Resources;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationResource\Pages\ListNotifications;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationResource\Pages\ViewNotification;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationResource\Schemas\NotificationForm;
@@ -13,6 +14,8 @@ use Usamamuneerchaudhary\Notifier\Models\Notification;
 
 class NotificationResource extends Resource
 {
+    use AuthorizesNotifierAccess;
+
     protected static ?string $model = Notification::class;
 
     protected static string|null|\BackedEnum $navigationIcon = 'heroicon-o-bell';

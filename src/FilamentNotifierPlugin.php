@@ -4,6 +4,7 @@ namespace Usamamuneerchaudhary\Notifier;
 
 use Closure;
 use Filament\Contracts\Plugin;
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Usamamuneerchaudhary\Notifier\Filament\Pages\EventChannelConfiguration;
 use Usamamuneerchaudhary\Notifier\Filament\Pages\NotificationPreferences;
@@ -17,6 +18,8 @@ use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationTemplateResourc
 class FilamentNotifierPlugin implements Plugin
 {
     protected bool|Closure $hasPreferencesPage = true;
+
+    protected bool|Closure $authorization = true;
 
     public function getId(): string
     {
@@ -36,6 +39,34 @@ class FilamentNotifierPlugin implements Plugin
     public function hasPreferencesPage(): bool
     {
         return (bool) value($this->hasPreferencesPage);
+    }
+
+    /**
+     * Limit the dashboard, settings, channels, events, templates and notifications to some panel users.
+     * A closure receives the signed-in user. The "Notification Preferences" page stays open to everyone.
+     */
+    public function authorize(bool|Closure $condition = true): static
+    {
+        $this->authorization = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Whether the signed-in user passes the authorize() condition of the current panel.
+     * Returns true when the panel does not use this plugin, so each class falls back to its own rules.
+     */
+    public static function allowsCurrentUser(): bool
+    {
+        $panel = Filament::getCurrentOrDefaultPanel();
+
+        if (! $panel?->hasPlugin('notifier')) {
+            return true;
+        }
+
+        $plugin = $panel->getPlugin('notifier');
+
+        return ! $plugin instanceof self || (bool) value($plugin->authorization, Filament::auth()->user());
     }
 
     public function register(Panel $panel): void
