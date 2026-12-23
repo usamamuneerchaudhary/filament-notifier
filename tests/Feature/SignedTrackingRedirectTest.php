@@ -52,6 +52,23 @@ class SignedTrackingRedirectTest extends TestCase
             ->assertRedirect('https://trusted.test/page');
     }
 
+    public function test_it_does_not_follow_a_shortened_version_of_a_linked_url(): void
+    {
+        $content = 'Read <a href="'.app(UrlTrackingService::class)->trackingUrl('short-token', 'https://shop.company.test/x').'">docs</a>';
+        $this->createNotificationWithToken('short-token', $content);
+
+        $this->get('/notifier/track/click/short-token?url='.urlencode('https://shop.co'))
+            ->assertRedirect('/');
+    }
+
+    public function test_it_follows_an_unsigned_url_from_a_link_sent_before_signing(): void
+    {
+        $this->createNotificationWithToken('legacy-token', '<a href="https://app.test/notifier/track/click/legacy-token?url='.urlencode('https://example.com/docs').'">docs</a>');
+
+        $this->get('/notifier/track/click/legacy-token?url='.urlencode('https://example.com/docs'))
+            ->assertRedirect('https://example.com/docs');
+    }
+
     private function createNotificationWithToken(string $token, string $content = 'Test'): Notification
     {
         NotificationChannel::create([

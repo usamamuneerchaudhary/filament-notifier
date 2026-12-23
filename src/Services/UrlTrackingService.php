@@ -85,6 +85,7 @@ class UrlTrackingService
 
     /**
      * Whether the URL is one of the links that was placed in this notification's content.
+     * The whole URL has to match: a shortened one can point at a different host.
      */
     public function wasLinkedInNotification(Notification $notification, string $url): bool
     {
@@ -94,7 +95,7 @@ class UrlTrackingService
 
         $needle = htmlspecialchars('url='.urlencode($url), ENT_QUOTES, 'UTF-8');
 
-        return str_contains((string) $notification->content, $needle);
+        return preg_match('/'.preg_quote($needle, '/').'(?![\w%+.~-])/', (string) $notification->content) === 1;
     }
 
     /**
