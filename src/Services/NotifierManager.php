@@ -112,6 +112,16 @@ class NotifierManager
     }
 
     /**
+     * The config an event was registered with in code, or null when it was not.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function registeredEvent(string $key): ?array
+    {
+        return $this->events[$key] ?? null;
+    }
+
+    /**
      * Send the event to every channel configured for it, honouring the user's preferences.
      */
     public function send($user, string $eventKey, array $data = []): void

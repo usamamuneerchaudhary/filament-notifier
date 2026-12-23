@@ -80,4 +80,42 @@ class UnsubscribeTest extends UserTestCase
         $this->assertStringContainsString('/notifier/unsubscribe/'.$user->id, $notification->content);
         $this->assertStringContainsString('signature=', $notification->content);
     }
+
+    public function test_it_unsubscribes_from_an_event_registered_in_code(): void
+    {
+        $user = $this->makeUser();
+        $this->makeChannel('email');
+        $template = $this->makeTemplate($this->makeEvent('holder'));
+        app('notifier')->registerEvent('promo.weekly', ['channels' => ['email'], 'template' => $template->name]);
+
+        $this->post(app(UnsubscribeService::class)->urlFor($user, 'promo.weekly'))->assertOk()->assertSee('You have been unsubscribed');
+        app('notifier')->sendNow($user, 'promo.weekly');
+        app('notifier')->sendNow($this->makeUser(), 'promo.weekly');
+
+        $this->assertSame(0, Notification::where('user_id', $user->id)->count());
+        $this->assertSame(1, Notification::count());
+        $this->assertDatabaseHas('notifier_events', ['key' => 'promo.weekly', 'name' => 'Promo Weekly', 'is_active' => true]);
+    }
+
+    public function test_unsubscribing_from_everything_covers_events_registered_in_code(): void
+    {
+        $user = $this->makeUser();
+        $this->makeChannel('email');
+        $template = $this->makeTemplate($this->makeEvent('holder'));
+        app('notifier')->registerEvent('promo.weekly', ['channels' => ['email'], 'template' => $template->name]);
+
+        $this->post(app(UnsubscribeService::class)->urlFor($user))->assertOk();
+        app('notifier')->sendNow($user, 'promo.weekly');
+
+        $this->assertSame(0, Notification::count());
+    }
+
+    public function test_an_unsubscribe_link_for_a_deleted_event_does_not_bring_it_back(): void
+    {
+        $url = app(UnsubscribeService::class)->urlFor($this->makeUser(), 'old.event');
+
+        $this->post($url)->assertOk();
+
+        $this->assertDatabaseCount('notifier_events', 0);
+    }
 }

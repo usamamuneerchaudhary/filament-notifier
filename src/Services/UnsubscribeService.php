@@ -3,6 +3,7 @@
 namespace Usamamuneerchaudhary\Notifier\Services;
 
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
 
 class UnsubscribeService
@@ -42,6 +43,8 @@ class UnsubscribeService
      */
     public function unsubscribe($userId, string $channel, ?string $eventKey = null): int
     {
+        $this->storeRegisteredEvents($eventKey);
+
         $events = NotificationEvent::query()
             ->when($eventKey, fn ($query) => $query->where('key', $eventKey), fn ($query) => $query->where('is_active', true))
             ->get();
@@ -51,6 +54,31 @@ class UnsubscribeService
         }
 
         return $events->count();
+    }
+
+    /**
+     * Preferences belong to a database event, so events that exist only in code get a record here.
+     * Without one there is nowhere to store the choice and the emails would keep going out.
+     * Keys that are neither registered nor in the database are ignored: they no longer send anything.
+     */
+    protected function storeRegisteredEvents(?string $eventKey): void
+    {
+        $manager = app(NotifierManager::class);
+
+        foreach ($eventKey ? [$eventKey] : $manager->getRegisteredEvents() as $key) {
+            $config = $manager->registeredEvent($key);
+
+            if ($config === null) {
+                continue;
+            }
+
+            NotificationEvent::firstOrCreate(['key' => $key], [
+                'group' => 'General',
+                'name' => Str::headline(str_replace('.', ' ', $key)),
+                'is_active' => true,
+                'settings' => ['channels' => $config['channels'] ?? []],
+            ]);
+        }
     }
 
     public function eventFor(?string $eventKey): ?NotificationEvent
