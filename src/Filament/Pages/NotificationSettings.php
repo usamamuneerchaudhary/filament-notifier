@@ -49,6 +49,13 @@ class NotificationSettings extends Page
             ], $settings);
         }
 
+        if (isset($channelsData['sms'])) {
+            $channelsData['sms']['provider'] ??= $this->smsProviderFor($channelsData['sms']);
+        }
+
+        $channelTypes = $channels->pluck('type')->all();
+        $defaultChannel = NotificationSetting::get('default_channel', 'email');
+
         // Load preferences settings
         $preferences = NotificationSetting::get('preferences', config('notifier.settings.preferences', []));
         // Load analytics settings
@@ -59,11 +66,11 @@ class NotificationSettings extends Page
         $this->form->fill([
             'enabled' => NotificationSetting::get('enabled', true),
             'queue_name' => NotificationSetting::get('queue_name', 'default'),
-            'default_channel' => NotificationSetting::get('default_channel', 'email'),
+            'default_channel' => in_array($defaultChannel, $channelTypes, true) ? $defaultChannel : ($channelTypes[0] ?? null),
             'channels' => $channelsData,
             'preferences' => [
                 'enabled' => $preferences['enabled'] ?? true,
-                'default_channels' => $preferences['default_channels'] ?? ['email'],
+                'default_channels' => array_values(array_intersect((array) ($preferences['default_channels'] ?? ['email']), $channelTypes)),
                 'allow_override' => $preferences['allow_override'] ?? true,
             ],
             'analytics' => [
@@ -88,6 +95,7 @@ class NotificationSettings extends Page
     public function form(Schema $schema): Schema
     {
         $channels = NotificationChannel::all();
+        $channelOptions = $channels->pluck('title', 'type')->all();
         $tabs = [
             Tab::make('General')
                 ->icon('heroicon-o-cog')
@@ -101,8 +109,8 @@ class NotificationSettings extends Page
                         ->required(),
                     Select::make('default_channel')
                         ->label('Default Channel')
-                        ->options(NotificationChannel::pluck('title', 'type')->toArray())
-                        ->required(),
+                        ->options($channelOptions)
+                        ->required($channelOptions !== []),
                 ]),
             Tab::make('Preferences')
                 ->icon('heroicon-o-user-circle')
@@ -116,9 +124,8 @@ class NotificationSettings extends Page
                             Select::make('preferences.default_channels')
                                 ->label('Default Channels')
                                 ->multiple()
-                                ->options(NotificationChannel::pluck('title', 'type')->toArray())
-                                ->default(['email'])
-                                ->required(),
+                                ->options($channelOptions)
+                                ->default(['email']),
                             Toggle::make('preferences.allow_override')
                                 ->label('Allow Users to Override Preferences')
                                 ->default(true)
@@ -144,7 +151,8 @@ class NotificationSettings extends Page
                                 ->visible(fn (Get $get): bool => $get('analytics.enabled')),
                             TextInput::make('analytics.retention_days')
                                 ->label('Data Retention (Days)')
-                                ->numeric()
+                                ->integer()
+                                ->minValue(1)
                                 ->default(90)
                                 ->required()
                                 ->visible(fn (Get $get): bool => $get('analytics.enabled')),
@@ -161,19 +169,22 @@ class NotificationSettings extends Page
                                 ->default(true),
                             TextInput::make('rate_limiting.max_per_minute')
                                 ->label('Max Per Minute')
-                                ->numeric()
+                                ->integer()
+                                ->minValue(1)
                                 ->default(60)
                                 ->required()
                                 ->visible(fn (Get $get): bool => $get('rate_limiting.enabled')),
                             TextInput::make('rate_limiting.max_per_hour')
                                 ->label('Max Per Hour')
-                                ->numeric()
+                                ->integer()
+                                ->minValue(1)
                                 ->default(1000)
                                 ->required()
                                 ->visible(fn (Get $get): bool => $get('rate_limiting.enabled')),
                             TextInput::make('rate_limiting.max_per_day')
                                 ->label('Max Per Day')
-                                ->numeric()
+                                ->integer()
+                                ->minValue(1)
                                 ->default(10000)
                                 ->required()
                                 ->visible(fn (Get $get): bool => $get('rate_limiting.enabled')),
@@ -187,19 +198,22 @@ class NotificationSettings extends Page
                                 ->visible(fn (Get $get): bool => $get('rate_limiting.enabled')),
                             TextInput::make('rate_limiting.max_per_user_per_hour')
                                 ->label('Max Per User Per Hour')
-                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
                                 ->default(0)
                                 ->helperText('0 disables this limit')
                                 ->visible(fn (Get $get): bool => $get('rate_limiting.enabled')),
                             TextInput::make('rate_limiting.max_per_user_per_day')
                                 ->label('Max Per User Per Day')
-                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
                                 ->default(0)
                                 ->helperText('0 disables this limit')
                                 ->visible(fn (Get $get): bool => $get('rate_limiting.enabled')),
                             TextInput::make('rate_limiting.max_per_channel_per_minute')
                                 ->label('Max Per Channel Per Minute')
-                                ->numeric()
+                                ->integer()
+                                ->minValue(0)
                                 ->default(0)
                                 ->helperText('0 disables this limit')
                                 ->visible(fn (Get $get): bool => $get('rate_limiting.enabled')),
@@ -235,11 +249,13 @@ class NotificationSettings extends Page
                 TextInput::make("channels.{$channel->type}.from_address")
                     ->label('From Address')
                     ->email()
-                    ->required()
+                    ->placeholder(config('mail.from.address'))
+                    ->helperText('Leave empty to use the address from your mail config.')
                     ->visible(fn (Get $get): bool => $get("channels.{$channel->type}.enabled")),
                 TextInput::make("channels.{$channel->type}.from_name")
                     ->label('From Name')
-                    ->required()
+                    ->placeholder(config('mail.from.name'))
+                    ->helperText('Leave empty to use the name from your mail config.')
                     ->visible(fn (Get $get): bool => $get("channels.{$channel->type}.enabled")),
             ],
             'slack' => [
@@ -333,27 +349,40 @@ class NotificationSettings extends Page
         return array_merge($schema, $fields);
     }
 
+    /**
+     * The SMS provider that matches credentials added outside this page, or null when there are none.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    protected function smsProviderFor(array $settings): ?string
+    {
+        if (filled($settings['twilio_account_sid'] ?? null)) {
+            return 'twilio';
+        }
+
+        return filled($settings['api_url'] ?? null) ? 'generic' : null;
+    }
+
+    /**
+     * Validate the form, then save it. Nothing is saved when a field is invalid.
+     * Fields hidden by a switched-off section are not submitted, so their stored values are kept.
+     */
     public function save(): void
     {
-        $settings = $this->data;
+        $settings = $this->form->getState();
 
         NotificationSetting::set('enabled', $settings['enabled'] ?? true, 'general');
         NotificationSetting::set('queue_name', $settings['queue_name'] ?? 'default', 'general');
         NotificationSetting::set('default_channel', $settings['default_channel'] ?? 'email', 'general');
 
-        // Save preferences settings
-        if (isset($settings['preferences'])) {
-            NotificationSetting::set('preferences', $settings['preferences'], 'preferences');
-        }
-
-        // Save analytics settings
-        if (isset($settings['analytics'])) {
-            NotificationSetting::set('analytics', $settings['analytics'], 'analytics');
-        }
-
-        // Save rate limiting settings
-        if (isset($settings['rate_limiting'])) {
-            NotificationSetting::set('rate_limiting', $settings['rate_limiting'], 'rate_limiting');
+        foreach ([
+            'preferences' => NotificationSetting::getPreferences(),
+            'analytics' => NotificationSetting::getAnalytics(),
+            'rate_limiting' => NotificationSetting::getRateLimiting(),
+        ] as $group => $stored) {
+            if (isset($settings[$group])) {
+                NotificationSetting::set($group, array_merge($stored, $settings[$group]), $group);
+            }
         }
 
         // Save channel settings to channel records
