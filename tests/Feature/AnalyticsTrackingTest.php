@@ -3,6 +3,7 @@
 namespace Usamamuneerchaudhary\Notifier\Tests\Feature;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
@@ -196,6 +197,27 @@ class AnalyticsTrackingTest extends TestCase
             'opens_count' => 0,
             'clicks_count' => 0,
         ]);
+    }
+
+    public function test_an_unknown_token_is_looked_up_only_by_its_indexed_column(): void
+    {
+        DB::enableQueryLog();
+
+        $this->get('/notifier/track/open/unknown-token')->assertOk();
+
+        $queries = array_column(DB::getQueryLog(), 'query');
+
+        $this->assertCount(1, $queries);
+        $this->assertStringContainsString('"tracking_token" = ?', $queries[0]);
+    }
+
+    public function test_a_token_longer_than_the_column_is_not_looked_up(): void
+    {
+        DB::enableQueryLog();
+
+        $this->get('/notifier/track/open/'.str_repeat('a', 65))->assertOk();
+
+        $this->assertSame([], DB::getQueryLog());
     }
 
     private function createUser()

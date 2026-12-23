@@ -8,10 +8,15 @@ use Usamamuneerchaudhary\Notifier\Models\Notification;
 class NotificationRepository
 {
     /**
-     * Get notification by tracking token (cache first, then the indexed column, then legacy JSON data).
+     * Get notification by tracking token (cache first, then the indexed column).
+     * Returns null without a lookup for tokens longer than the column. The endpoint is public.
      */
     public function findByToken(string $token): ?Notification
     {
+        if ($token === '' || strlen($token) > 64) {
+            return null;
+        }
+
         $notificationId = Cache::get("notifier:tracking_token:{$token}");
 
         if ($notificationId) {
@@ -22,8 +27,7 @@ class NotificationRepository
             }
         }
 
-        $notification = Notification::where('tracking_token', $token)->first()
-            ?? Notification::whereJsonContains('data->tracking_token', $token)->first();
+        $notification = Notification::where('tracking_token', $token)->first();
 
         if ($notification) {
             Cache::put("notifier:tracking_token:{$token}", $notification->id, now()->addDays(30));
