@@ -67,6 +67,31 @@ return [
             // The suite is PHPUnit-based and runs on Testbench, so skip the Laravel app environment preparation.
             'steps' => ['phpunit' => ['prepare_env' => false]],
         ],
+
+        // composer.json also allows Laravel 12: downgrade and run the suite again.
+        // Laravel 11 is not tested here: it is end of life and supports PHP 8.4 at most.
+        'laravel-12' => [
+            'matrix' => true,
+            'steps' => [
+                [
+                    'name' => 'Install Laravel 12 dependencies',
+                    'run' => 'composer require "illuminate/contracts:^12.0" "illuminate/support:^12.0" --no-update --no-interaction && composer update --prefer-dist --no-interaction --no-progress --with-all-dependencies',
+                ],
+                'phpunit' => ['prepare_env' => false],
+            ],
+        ],
+
+        // composer.json also allows Filament 4: downgrade and run the suite again.
+        'filament-4' => [
+            'matrix' => true,
+            'steps' => [
+                [
+                    'name' => 'Install Filament 4 dependencies',
+                    'run' => 'composer require "filament/filament:^4.0" --no-update --no-interaction && composer update --prefer-dist --no-interaction --no-progress --with-all-dependencies',
+                ],
+                'phpunit' => ['prepare_env' => false],
+            ],
+        ],
     ],
 
     'environments' => [],
