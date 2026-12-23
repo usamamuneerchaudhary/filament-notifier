@@ -55,8 +55,16 @@ class NotificationEvent extends Model
      */
     public function channelList(): array
     {
-        $channels = $this->settings['channels'] ?? null;
+        return self::parseChannels($this->settings['channels'] ?? null);
+    }
 
+    /**
+     * Channel types from an array or a comma separated string. Anything else is an empty list.
+     *
+     * @return array<int, string>
+     */
+    protected static function parseChannels(mixed $channels): array
+    {
         if (is_string($channels)) {
             $channels = explode(',', $channels);
         }
@@ -69,6 +77,56 @@ class NotificationEvent extends Model
             fn ($channel): string => trim((string) $channel),
             $channels
         )));
+    }
+
+    /**
+     * Settings as flat pairs for the key/value editor, which drops everything when a value is an array.
+     * Channels become a comma separated string and fallbacks become `fallback.{channel}` pairs.
+     *
+     * @param  array<string, mixed>|null  $settings
+     * @return array<string, mixed>
+     */
+    public static function settingsToFormState(?array $settings): array
+    {
+        $state = [];
+
+        foreach ($settings ?? [] as $key => $value) {
+            if ($key === 'channels' && is_array($value) && array_is_list($value)) {
+                $state[$key] = implode(', ', $value);
+            } elseif ($key === 'fallbacks' && is_array($value)) {
+                foreach ($value as $channel => $fallback) {
+                    $state["fallback.{$channel}"] = $fallback;
+                }
+            } else {
+                $state[$key] = is_array($value) ? json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : $value;
+            }
+        }
+
+        return $state;
+    }
+
+    /**
+     * Turn key/value editor pairs back into settings: channels as a list, JSON arrays and objects as arrays.
+     *
+     * @param  array<string, mixed>|null  $state
+     * @return array<string, mixed>
+     */
+    public static function settingsFromFormState(?array $state): array
+    {
+        $settings = [];
+
+        foreach ($state ?? [] as $key => $value) {
+            if ($key === 'channels') {
+                $value = self::parseChannels($value);
+            } elseif (is_string($value) && preg_match('/^\s*[\[{]/', $value) === 1) {
+                $decoded = json_decode($value, true);
+                $value = is_array($decoded) ? $decoded : $value;
+            }
+
+            $settings[$key] = $value;
+        }
+
+        return $settings;
     }
 
     /**
