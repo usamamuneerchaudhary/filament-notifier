@@ -44,12 +44,19 @@ jobs:
           path: vendor/
           key: composer-${{ runner.os }}-php-8.5-${{ hashFiles('composer.json') }}
           restore-keys: composer-${{ runner.os }}-php-8.5-
+      - name: Cache pint results
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .slipway-cache/pint/
+          key: pint-${{ runner.os }}-php-8.5-quality-${{ github.sha }}
+          restore-keys: pint-${{ runner.os }}-php-8.5-quality-
       - name: Install Composer dependencies
         run: |
           composer install --no-interaction --no-progress --prefer-dist
       - name: Check code style (Pint)
         run: |
-          vendor/bin/pint --test
+          mkdir -p .slipway-cache/pint
+          vendor/bin/pint --test --cache-file=.slipway-cache/pint/pint.cache
       - name: Validate composer.json
         run: |
           composer validate --no-interaction --strict
@@ -130,9 +137,15 @@ jobs:
           path: vendor/
           key: composer-${{ runner.os }}-php-${{ matrix.php }}-${{ hashFiles('composer.json') }}
           restore-keys: composer-${{ runner.os }}-php-${{ matrix.php }}-
+      - name: Cache phpunit results
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .slipway-cache/phpunit/
+          key: phpunit-${{ runner.os }}-php-${{ matrix.php }}-test-${{ github.sha }}
+          restore-keys: phpunit-${{ runner.os }}-php-${{ matrix.php }}-test-
       - name: Install Composer dependencies
         run: |
           composer install --no-interaction --no-progress --prefer-dist
       - name: Run tests (PHPUnit)
         run: |
-          vendor/bin/phpunit
+          vendor/bin/phpunit --cache-directory=.slipway-cache/phpunit
