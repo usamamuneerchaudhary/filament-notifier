@@ -14,6 +14,8 @@ class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference, Re
 
     public function send(Notification $notification): bool
     {
+        $apiUrl = null;
+
         try {
             $channel = NotificationChannel::where('type', 'sms')->first();
 
@@ -31,6 +33,7 @@ class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference, Re
             }
 
             $settings = $channel->settings;
+            $apiUrl = $settings['api_url'] ?? null;
 
             if (isset($settings['twilio_account_sid']) && isset($settings['twilio_auth_token'])) {
                 return $this->sendViaTwilio($notification, $settings, $user->phone);
@@ -38,9 +41,11 @@ class SmsDriver implements ChannelDriverInterface, ProvidesDeliveryReference, Re
 
             return $this->sendViaGenericApi($notification, $settings, $user->phone);
         } catch (\Exception $e) {
-            \Log::error('SMS notification failed: '.$e->getMessage());
+            $message = $this->redact($e->getMessage(), $apiUrl, '[SMS API URL]');
 
-            return $this->failWith('SMS request failed: '.$e->getMessage());
+            \Log::error('SMS notification failed: '.$message);
+
+            return $this->failWith('SMS request failed: '.$message);
         }
     }
 

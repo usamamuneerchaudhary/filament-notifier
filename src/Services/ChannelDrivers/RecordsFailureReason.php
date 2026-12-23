@@ -25,11 +25,23 @@ trait RecordsFailureReason
     }
 
     /**
-     * Replace a secret, such as a webhook URL whose path is its token, before a message is stored or logged.
+     * Replace a secret URL, such as a webhook URL whose path is its token, before a message is stored or logged.
+     * Every URL on the same host is replaced, because HTTP clients can reformat the URL they report.
      */
-    protected function redact(string $message, ?string $secret): string
+    protected function redact(string $message, ?string $secret, string $label = '[webhook URL]'): string
     {
-        return $secret !== null && $secret !== '' ? str_replace($secret, '[webhook URL]', $message) : $message;
+        if ($secret === null || $secret === '') {
+            return $message;
+        }
+
+        $message = str_replace($secret, $label, $message);
+        $host = parse_url($secret, PHP_URL_HOST);
+
+        if (! is_string($host) || $host === '') {
+            return $message;
+        }
+
+        return preg_replace('~https?://(?:[^\s/@]*@)?'.preg_quote($host, '~').'[^\s"\'<>]*~i', $label, $message) ?? $message;
     }
 
     /**

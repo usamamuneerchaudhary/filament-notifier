@@ -155,4 +155,18 @@ class DriverFailureReasonTest extends UserTestCase
             Notification::orderBy('id')->pluck('error')->all(),
         );
     }
+
+    public function test_the_sms_api_url_is_kept_out_of_errors_and_logs(): void
+    {
+        Log::spy();
+        Http::fake(fn () => throw new ConnectionException('cURL error 28: Timed out for https://sms.example.test/send?token=SECRET'));
+
+        $this->makeChannel('sms', ['api_url' => 'https://SMS.example.test/send?token=SECRET', 'api_key' => 'key']);
+        $this->makeTemplate($this->makeEvent('deploy', ['channels' => ['sms']]));
+
+        Notifier::sendNow($this->makeUser(['phone' => '+15550100']), 'deploy');
+
+        $this->assertSame('SMS request failed: cURL error 28: Timed out for [SMS API URL]', Notification::firstOrFail()->error);
+        Log::shouldHaveReceived('error')->with('SMS notification failed: cURL error 28: Timed out for [SMS API URL]')->once();
+    }
 }
