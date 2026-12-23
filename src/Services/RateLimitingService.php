@@ -175,10 +175,22 @@ class RateLimitingService
         $settings = $this->settings();
 
         return [
-            'minute' => (int) ($settings['max_per_minute'] ?? config('notifier.settings.rate_limiting.max_per_minute', 60)),
-            'hour' => (int) ($settings['max_per_hour'] ?? config('notifier.settings.rate_limiting.max_per_hour', 1000)),
-            'day' => (int) ($settings['max_per_day'] ?? config('notifier.settings.rate_limiting.max_per_day', 10000)),
+            'minute' => $this->limit($settings, 'max_per_minute', 60),
+            'hour' => $this->limit($settings, 'max_per_hour', 1000),
+            'day' => $this->limit($settings, 'max_per_day', 10000),
         ];
+    }
+
+    /**
+     * One limit from the admin settings. Uses the config value when the setting is missing or blank.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    protected function limit(array $settings, string $key, int $default): int
+    {
+        $value = $settings[$key] ?? null;
+
+        return (int) (filled($value) ? $value : config("notifier.settings.rate_limiting.{$key}", $default));
     }
 
     /**
@@ -196,8 +208,8 @@ class RateLimitingService
         }
 
         $perUser = [
-            'hour' => (int) ($settings['max_per_user_per_hour'] ?? config('notifier.settings.rate_limiting.max_per_user_per_hour', 0)),
-            'day' => (int) ($settings['max_per_user_per_day'] ?? config('notifier.settings.rate_limiting.max_per_user_per_day', 0)),
+            'hour' => $this->limit($settings, 'max_per_user_per_hour', 0),
+            'day' => $this->limit($settings, 'max_per_user_per_day', 0),
         ];
 
         if ($userId !== null) {
@@ -208,7 +220,7 @@ class RateLimitingService
             }
         }
 
-        $perChannel = (int) ($settings['max_per_channel_per_minute'] ?? config('notifier.settings.rate_limiting.max_per_channel_per_minute', 0));
+        $perChannel = $this->limit($settings, 'max_per_channel_per_minute', 0);
 
         if ($channel !== null && $perChannel > 0) {
             $limits[] = ['scope' => "channel:{$channel}", 'period' => 'minute', 'max' => $perChannel];

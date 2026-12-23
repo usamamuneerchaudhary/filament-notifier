@@ -2,9 +2,12 @@
 
 namespace Usamamuneerchaudhary\Notifier\Tests\Feature\Filament;
 
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Usamamuneerchaudhary\Notifier\Facades\Notifier;
 use Usamamuneerchaudhary\Notifier\Filament\Pages\NotificationSettings;
+use Usamamuneerchaudhary\Notifier\Models\Notification;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationSetting;
 use Usamamuneerchaudhary\Notifier\Tests\FilamentTestCase;
@@ -89,5 +92,17 @@ class NotificationSettingsTest extends FilamentTestCase
             ->assertHasNoErrors();
 
         $this->assertSame('token', NotificationChannel::firstOrFail()->settings['twilio_auth_token']);
+    }
+
+    public function test_a_blank_limit_saved_by_an_earlier_version_uses_the_config_default(): void
+    {
+        Queue::fake();
+        NotificationSetting::set('rate_limiting', ['enabled' => true, 'max_per_minute' => '', 'max_per_hour' => null], 'rate_limiting');
+        $this->makeChannel('email');
+        $this->makeTemplate($this->makeEvent());
+
+        Notifier::send($this->makeUser(), 'order.shipped');
+
+        $this->assertSame(1, Notification::count());
     }
 }
