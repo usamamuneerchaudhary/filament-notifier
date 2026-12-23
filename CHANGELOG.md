@@ -29,6 +29,7 @@ Read [UPGRADE.md](UPGRADE.md) before updating if you use Amazon SES webhooks: th
 
 ### Changed
 
+- The Event Channels page is hidden until there is an active event and an active channel. It used to show only a Save button.
 - On the Settings page, the email From Address and From Name may be empty (your mail config is used), and the global rate limits and data retention have a minimum of 1.
 - `NOTIFIER_SES_TOPIC_ARNS` sets the allowed SNS topics, comma separated.
 - The Composer download no longer includes tests, CI config or screenshots. It is about 350 KB instead of about 2.3 MB.

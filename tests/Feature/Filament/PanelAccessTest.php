@@ -25,6 +25,9 @@ class PanelAccessTest extends FilamentTestCase
     #[DataProvider('adminPages')]
     public function test_an_admin_page_is_open_by_default_and_forbidden_when_not_authorized(string $page): void
     {
+        $this->makeChannel('email');
+        $this->makeEvent();
+
         Livewire::test($page)->assertOk();
 
         Filament::getPlugin('notifier')->authorize(false);

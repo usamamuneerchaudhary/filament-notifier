@@ -11,6 +11,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\QueryException;
 use Usamamuneerchaudhary\Notifier\Filament\Concerns\AuthorizesNotifierAccess;
 use Usamamuneerchaudhary\Notifier\Models\NotificationChannel;
 use Usamamuneerchaudhary\Notifier\Models\NotificationEvent;
@@ -33,8 +34,35 @@ class EventChannelConfiguration extends Page implements HasForms
 
     public ?array $data = [];
 
+    /**
+     * Leave the page out of the menu while there is nothing to configure.
+     */
+    public static function shouldRegisterNavigation(): bool
+    {
+        return parent::shouldRegisterNavigation() && static::hasSomethingToConfigure();
+    }
+
+    /**
+     * Whether there is at least one active event and one active channel. The menu is built on every
+     * panel page, so this returns false instead of failing while the tables have not been migrated.
+     */
+    protected static function hasSomethingToConfigure(): bool
+    {
+        try {
+            return NotificationChannel::where('is_active', true)->exists()
+                && NotificationEvent::where('is_active', true)->exists();
+        } catch (QueryException) {
+            return false;
+        }
+    }
+
+    /**
+     * Fill the checkboxes, or respond with a 404 when there is nothing to configure.
+     */
     public function mount(): void
     {
+        abort_unless(static::hasSomethingToConfigure(), 404);
+
         $events = NotificationEvent::where('is_active', true)
             ->orderBy('group')
             ->orderBy('name')

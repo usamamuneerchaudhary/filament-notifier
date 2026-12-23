@@ -2,6 +2,7 @@
 
 namespace Usamamuneerchaudhary\Notifier\Tests\Feature\Filament;
 
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Usamamuneerchaudhary\Notifier\Filament\Pages\EventChannelConfiguration;
 use Usamamuneerchaudhary\Notifier\Filament\Resources\NotificationEventResource\Pages\CreateNotificationEvent;
@@ -102,6 +103,32 @@ class EventSettingsTest extends FilamentTestCase
         $this->assertEqualsCanonicalizing(['email', 'sms'], $event->fresh()->settings['channels']);
     }
 
+    public function test_the_event_channels_page_is_hidden_until_there_is_an_active_event_and_channel(): void
+    {
+        $this->assertEventChannelsPageIsHidden();
+
+        $channel = $this->makeChannel('email');
+        $this->assertEventChannelsPageIsHidden();
+
+        $event = $this->makeEvent();
+        $this->assertTrue(EventChannelConfiguration::shouldRegisterNavigation());
+        Livewire::test(EventChannelConfiguration::class)->assertOk();
+
+        $channel->update(['is_active' => false]);
+        $this->assertEventChannelsPageIsHidden();
+
+        $channel->update(['is_active' => true]);
+        $event->update(['is_active' => false]);
+        $this->assertEventChannelsPageIsHidden();
+    }
+
+    public function test_the_panel_menu_works_before_the_migrations_have_run(): void
+    {
+        Schema::drop('notifier_channels');
+
+        $this->assertFalse(EventChannelConfiguration::shouldRegisterNavigation());
+    }
+
     public function test_preferences_default_to_comma_separated_channels(): void
     {
         $this->makeEvent('order.shipped', ['channels' => 'slack, sms']);
@@ -109,5 +136,11 @@ class EventSettingsTest extends FilamentTestCase
         $preferences = app(PreferenceService::class)->getUserPreferences($this->makeUser(), 'order.shipped');
 
         $this->assertSame(['email' => true, 'slack' => true, 'sms' => true], $preferences);
+    }
+
+    private function assertEventChannelsPageIsHidden(): void
+    {
+        $this->assertFalse(EventChannelConfiguration::shouldRegisterNavigation());
+        Livewire::test(EventChannelConfiguration::class)->assertNotFound();
     }
 }
